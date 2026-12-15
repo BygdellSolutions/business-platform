@@ -52,16 +52,16 @@ def test_behaviour_follows_the_runtime_configuration_not_the_build_environment(f
         assert page(port, "/login")[0] == 200
         assert page(port, "/invite")[0] == 200 and "Join an organization" in page(port, "/invite")[2]
         assert page(port, "/dev-login")[0] == 404  # no development sign-in in session mode
-        status, headers, _ = page(port, "/")
-        assert status in (302, 307) and headers["location"].endswith("/login")
+        status, _, body = page(port, "/")
+        assert status == 200 and 'href="/login"' in body  # the public homepage, with this mode's sign-in
     with serve(image, DEV_RUNTIME) as identifier:
         port = host_port(identifier, 3000)
         wait_http(port, "/dev-login")
         status, _, body = page(port, "/dev-login")
         assert status == 200 and "Development sign-in" in body  # follows the RUNTIME mode even if built as session/production
         assert page(port, "/setup")[0] == 404 and page(port, "/login")[0] == 404 and page(port, "/invite")[0] == 404
-        status, headers, _ = page(port, "/")
-        assert status in (302, 307) and headers["location"].endswith("/dev-login")
+        status, _, body = page(port, "/")
+        assert status == 200 and 'href="/dev-login"' in body
     with serve(image, PRODUCTION_RUNTIME) as identifier:
         port = host_port(identifier, 3000)
         wait_http(port)

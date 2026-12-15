@@ -18,13 +18,14 @@ Login algorithm (everything that can fail looks the same from outside: `LoginFai
        purge a small batch of old records, commit
 """
 
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.core import clock, passwords, security_events, sessions, throttle
+from app.core import clock, email, jobs, mfa_service, passwords, rate_limit, security_events, sessions, throttle
 from app.core.config import settings
 from app.core.passwords import AuthBusy, admission
 from app.core.tokens import hash_token, looks_like_token, new_token
@@ -48,13 +49,17 @@ class PasswordProblem(Exception):
         self.message = message
 
 
+class NameRequired(Exception):
+    """A setup link for an account without a name was redeemed without one."""
+
+
 class WrongCurrentPassword(Exception):
     pass
 
 
 Throttled = throttle.Throttled
 
-__all__ = ["AuthBusy", "InvalidSetupLink", "LoginFailed", "PasswordProblem", "SessionIssued", "Throttled", "WrongCurrentPassword"]
+__all__ = ["AuthBusy", "InvalidSetupLink", "LoginFailed", "MfaRequired", "NameRequired", "PasswordProblem", "SessionIssued", "Throttled", "WrongCurrentPassword"]
 
 
 @dataclass(frozen=True)
@@ -63,6 +68,14 @@ class SessionIssued:
     csrf_token: str
     expires_at: datetime  # the absolute end; the idle limit can end it sooner
     user: User
+
+
+@dataclass(frozen=True)
+class MfaRequired:
+    """The password was right, but this person has a second factor: no session yet, only a short-lived challenge to spend with a code."""
+
+    challenge: str
+    expires_at: datetime
 
 
 def lock_user(db: Session, user_id) -> User | None:
@@ -78,9 +91,40 @@ def _housekeeping(db: Session, now: datetime) -> None:
     """A small bounded batch of expired records is removed whenever someone logs in."""
     security_events.purge_events(db, now, batch=200, max_batches=1)
     sessions.purge_records(db, now, batch=200, max_batches=1)
+    mfa_service.purge_challenges(db, now)
 
 
-def login(db: Session, *, email: str, password: str, source: str, user_agent: str | None, presented_token: str | None) -> SessionIssued:
+def _start_session(db: Session, user: User, now: datetime, *, source: str, user_agent: str | None, presented_token: str | None, ident_hash: str) -> SessionIssued:
+    """The one place a successful sign-in becomes a session (password alone, or password plus second factor)."""
+    if presented_token is not None and looks_like_token(presented_token):
+        db.execute(
+            update(sessions.AuthSession)
+            .where(sessions.AuthSession.token_hash == hash_token(presented_token), sessions.AuthSession.revoked_at.is_(None))
+            .values(revoked_at=now, revoked_reason="rotated")
+        )
+    issued = _issue(db, user, now, user_agent=user_agent, source=source)
+    security_events.record(db, "login_success", now, actor_user_id=user.id, source=source, ident_hash=ident_hash)
+    _housekeeping(db, now)
+    db.commit()
+    return issued
+
+
+def complete_login(db: Session, *, challenge: str, code: str, source: str, user_agent: str | None, presented_token: str | None) -> SessionIssued:
+    """Second step of a sign-in: spend the challenge with a code from the app (or a recovery code). Wrong in any way is one
+    generic failure; too many wrong codes is throttling."""
+    now = clock.utcnow()
+    try:
+        user = mfa_service.complete_challenge(db, challenge, code, now, source)
+    except (mfa_service.ChallengeInvalid, mfa_service.NotEnabled, mfa_service.InvalidCode):
+        raise LoginFailed()
+    locked = lock_user(db, user.id)
+    if locked is None or not locked.is_active:
+        raise LoginFailed()
+    ident_hash = security_events.identifier_hash(security_events.normalize_email(locked.email))
+    return _start_session(db, locked, now, source=source, user_agent=user_agent, presented_token=presented_token, ident_hash=ident_hash)
+
+
+def login(db: Session, *, email: str, password: str, source: str, user_agent: str | None, presented_token: str | None) -> SessionIssued | MfaRequired:
     now = clock.utcnow()
     identifier = security_events.normalize_email(email)
     ident_hash = security_events.identifier_hash(identifier)
@@ -109,17 +153,11 @@ def login(db: Session, *, email: str, password: str, source: str, user_agent: st
         else:
             if new_hash is not None:
                 db.execute(update(UserCredential).where(UserCredential.user_id == locked.id).values(password_hash=new_hash))
-            if presented_token is not None and looks_like_token(presented_token):
-                db.execute(
-                    update(sessions.AuthSession)
-                    .where(sessions.AuthSession.token_hash == hash_token(presented_token), sessions.AuthSession.revoked_at.is_(None))
-                    .values(revoked_at=now, revoked_reason="rotated")
-                )
-            issued = _issue(db, locked, now, user_agent=user_agent, source=source)
-            security_events.record(db, "login_success", now, actor_user_id=locked.id, source=source, ident_hash=ident_hash)
-            _housekeeping(db, now)
-            db.commit()
-            return issued
+            if mfa_service.is_enabled(db, locked.id):
+                token, expires_at = mfa_service.create_challenge(db, locked, now, source)
+                db.commit()
+                return MfaRequired(challenge=token, expires_at=expires_at)
+            return _start_session(db, locked, now, source=source, user_agent=user_agent, presented_token=presented_token, ident_hash=ident_hash)
 
     if decision.record_failures:  # 5
         security_events.record(db, "login_failure", now, source=source, ident_hash=ident_hash)
@@ -153,29 +191,100 @@ def change_password(db: Session, *, user: User, session, current_password: str, 
         raise WrongCurrentPassword()
     db.execute(update(UserCredential).where(UserCredential.user_id == user.id).values(password_hash=new_hash, password_changed_at=now))
     sessions.revoke_all_for_user(db, user.id, "password_changed", now, except_session_id=session.id)
+    _revoke_links(db, user.id, now)
+    jobs.enqueue(db, "auth.send_password_changed", queue="email", args={"user_id": str(user.id)})
     security_events.record(db, "password_changed", now, actor_user_id=user.id, source=source)
     db.commit()
 
 
-def issue_setup_token(db: Session, user: User, now: datetime, *, detail: str = "cli") -> str:
-    """A new single-use set-password link token for `user` (any outstanding one is revoked). Returns the raw token ONCE."""
+def _revoke_links(db: Session, user_id, now: datetime, purpose: str | None = None) -> None:
+    """Revoke the user's outstanding set-password links: all of them, or only those of one purpose."""
+    of_purpose = () if purpose is None else (UserSetupToken.purpose == purpose,)
     db.execute(
         update(UserSetupToken)
-        .where(UserSetupToken.user_id == user.id, UserSetupToken.used_at.is_(None), UserSetupToken.revoked_at.is_(None))
+        .where(UserSetupToken.user_id == user_id, UserSetupToken.used_at.is_(None), UserSetupToken.revoked_at.is_(None), *of_purpose)
         .values(revoked_at=now)
     )
+
+
+def setup_link(token: str, *, ask_name: bool = False) -> str:
+    # The token goes in the URL FRAGMENT: browsers never send it, so it reaches no server, log or referrer.
+    # `?new` only tells the page to ask for the person's name too (it says nothing secret; the backend checks).
+    return f"{settings.public_origin.rstrip('/')}/setup{'?new' if ask_name else ''}#{token}"
+
+
+def issue_setup_token(db: Session, user: User, now: datetime, *, detail: str = "cli", purpose: str = "set_password") -> str:
+    """A new single-use set-password link token for `user`. Returns the raw token ONCE.
+
+    An operator's link ("set_password") revokes every outstanding one. A self-service one ("reset_password") revokes only
+    earlier self-service links, so a stranger asking for a reset cannot cancel the link an operator just handed out.
+    """
+    _revoke_links(db, user.id, now, None if purpose == "set_password" else purpose)
+    lifetime = timedelta(hours=settings.setup_token_ttl_hours) if purpose == "set_password" else timedelta(minutes=settings.password_reset_ttl_minutes)
     token = new_token()
-    db.add(
-        UserSetupToken(
-            user_id=user.id,
-            token_hash=hash_token(token),
-            purpose="set_password",
-            created_at=now,
-            expires_at=now + timedelta(hours=settings.setup_token_ttl_hours),
-        )
-    )
+    db.add(UserSetupToken(user_id=user.id, token_hash=hash_token(token), purpose=purpose, created_at=now, expires_at=now + lifetime))
     security_events.record(db, "setup_link_issued", now, actor_user_id=user.id, detail=detail)
     return token
+
+
+# --- "Forgot password?" --------------------------------------------------------------------------------------------------------
+
+
+class EmailNotSent(Exception):
+    """Delivery failed in a way that may work later: the job raises so that it is retried."""
+
+
+def request_password_reset(db: Session, *, address: str, source: str) -> None:
+    """Queue the reset email. A known and an unknown address do the same work and leave no visible difference: one job
+    carrying a user id (a random one when there is no account), which sends nothing for an id it does not know."""
+    address = address.strip().lower()
+    rate_limit.enforce("reset", f"s:{source}", settings.password_reset_per_source_per_hour, window=3600.0)
+    if rate_limit.allow("reset_email", address, settings.password_reset_per_email_per_hour, window=3600.0):
+        user_id = db.scalar(select(User.id).where(User.email == address)) or uuid.uuid4()
+        jobs.enqueue(db, "auth.send_password_reset", queue="email", args={"user_id": str(user_id)})
+        db.commit()
+
+
+def _deliver(message: email.EmailMessage) -> None:
+    result = email.send(message)
+    if result.code in ("unavailable", "rate_limited", "unauthorized"):
+        raise EmailNotSent(result.code)
+
+
+def send_password_reset(db: Session, user_id) -> None:
+    """The worker's half: make the link (it exists nowhere but in the email) and send it."""
+    now = clock.utcnow()
+    user = lock_user(db, user_id)
+    if user is None or not user.is_active:
+        return
+    token = issue_setup_token(db, user, now, detail="reset", purpose="reset_password")
+    link = setup_link(token, ask_name=not user.name)
+    address = user.email
+    db.commit()
+    _deliver(email.EmailMessage(
+        to=[address],
+        subject="Reset your password",
+        text=(
+            "Someone asked to reset the password of your account.\n\n"
+            f"Choose a new password here:\n{link}\n\n"
+            f"The link works once, for {settings.password_reset_ttl_minutes} minutes.\n"
+            "If you did not ask for this, you can ignore this email: your password has not changed."
+        ),
+    ))
+
+
+def send_password_changed(db: Session, user_id) -> None:
+    user = db.get(User, user_id)
+    if user is None or not user.is_active:
+        return
+    _deliver(email.EmailMessage(
+        to=[user.email],
+        subject="Your password was changed",
+        text=(
+            "The password of your account was just changed.\n\n"
+            "If this was not you, use \"Forgot password?\" on the sign-in page at once and contact support."
+        ),
+    ))
 
 
 def _setup_failure(db: Session, now: datetime, source: str) -> InvalidSetupLink:
@@ -184,12 +293,13 @@ def _setup_failure(db: Session, now: datetime, source: str) -> InvalidSetupLink:
     return InvalidSetupLink()
 
 
-def redeem_setup(db: Session, *, token: str, password: str, source: str, user_agent: str | None) -> SessionIssued:
+def redeem_setup(db: Session, *, token: str, password: str, name: str | None = None, source: str, user_agent: str | None) -> SessionIssued | None:
     """Use a set-password link: sets the password, ends the user's other sessions, signs the user in.
 
     The link is consumed by one conditional UPDATE, so two simultaneous redemptions cannot both succeed.
     Password hashing happens only for a link that is still valid when first looked at, so garbage links cost
-    no Argon2 work.
+    no Argon2 work. A person with a second factor gets no session (None): a link proves a mailbox, not the factor,
+    so they sign in with the new password and their code.
     """
     now = clock.utcnow()
     throttle.check_source_failures(db, now, "setup_failure", settings.setup_source_max_failures, source)
@@ -216,12 +326,17 @@ def redeem_setup(db: Session, *, token: str, password: str, source: str, user_ag
 
     try:
         with db.begin_nested():  # a savepoint: a request that cannot use the link must not consume it
-            user_id = db.execute(update(UserSetupToken).where(*live()).values(used_at=now).returning(UserSetupToken.user_id)).scalar()
-            if user_id is None:  # lost a race for the link
+            used = db.execute(update(UserSetupToken).where(*live()).values(used_at=now).returning(UserSetupToken.user_id, UserSetupToken.purpose)).first()
+            if used is None:  # lost a race for the link
                 raise InvalidSetupLink()
+            user_id, purpose = used
             user = lock_user(db, user_id)
             if user is None or not user.is_active or passwords.policy_problem(password, user.email) is not None:
                 raise InvalidSetupLink()
+            if name:
+                user.name = name
+            elif not user.name:
+                raise NameRequired()  # rolls the savepoint back: the link stays usable
             credential = db.get(UserCredential, user.id)
             if credential is None:
                 db.add(UserCredential(user_id=user.id, password_hash=new_hash, password_changed_at=now))
@@ -229,8 +344,11 @@ def redeem_setup(db: Session, *, token: str, password: str, source: str, user_ag
                 credential.password_hash = new_hash
                 credential.password_changed_at = now
             sessions.revoke_all_for_user(db, user.id, "setup", now)
-            issued = _issue(db, user, now, user_agent=user_agent, source=source)
-            security_events.record(db, "setup_redeemed", now, actor_user_id=user.id, source=source)
+            _revoke_links(db, user.id, now)
+            if credential is not None:
+                jobs.enqueue(db, "auth.send_password_changed", queue="email", args={"user_id": str(user.id)})
+            issued = None if mfa_service.is_enabled(db, user.id) else _issue(db, user, now, user_agent=user_agent, source=source)
+            security_events.record(db, "setup_redeemed", now, actor_user_id=user.id, source=source, detail=purpose)
     except InvalidSetupLink:
         raise _setup_failure(db, now, source) from None
     db.commit()
@@ -248,16 +366,17 @@ def set_user_active(db: Session, user: User, active: bool, now: datetime) -> int
     return revoked
 
 
-def set_creation_capability(db: Session, user: User, allowed: bool, now: datetime) -> bool:
-    """Grant or revoke the account-level right to create organizations (operator action).
+def set_owned_limit(db: Session, user: User, limit: int, now: datetime) -> bool:
+    """Set how many organizations the account may own (operator action; an entitlement, not a role).
 
-    The same user-row lock that organization creation takes, so a revoke either waits for a creation in flight
-    (which then completes under the old right) or happens first (and the creation is refused). Memberships and
-    roles are never touched: this right is a property of the account, not of any membership. Returns whether
-    the value changed.
+    The same user-row lock that every path to ownership takes, so a lowered limit either waits for a grant in flight
+    or happens first and refuses it. Lowering it below what the account owns now removes nothing: it only stops the
+    account from gaining more. Returns whether the value changed.
     """
+    if limit < 0:
+        raise ValueError("the limit cannot be negative")
     locked = lock_user(db, user.id)
-    changed = locked.can_create_organizations != allowed
-    locked.can_create_organizations = allowed
-    security_events.record(db, "capability_changed", now, actor_user_id=locked.id, detail=("org_creation_granted" if allowed else "org_creation_revoked") + (":cli" if changed else ":cli:unchanged"))
+    changed = locked.max_owned_organizations != limit
+    locked.max_owned_organizations = limit
+    security_events.record(db, "capability_changed", now, actor_user_id=locked.id, detail=f"owned_limit:{limit}:cli" + ("" if changed else ":unchanged"))
     return changed

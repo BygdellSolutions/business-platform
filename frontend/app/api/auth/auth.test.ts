@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as login from "./login/route";
 import * as logout from "./logout/route";
+import * as passwordReset from "./password-reset/route";
 import * as pre from "./pre/route";
 import * as setup from "./setup/route";
 
@@ -309,6 +310,20 @@ describe("POST /api/auth/setup", () => {
     expect(await failed.text()).not.toContain("secret");
   });
 
+  it("passes the person's own name through, and refuses a malformed one before FastAPI", async () => {
+    await setup.POST(setupRequest({ token: LINK, password: "a brand new long passphrase", name: "Ada" }));
+    expect(JSON.parse((fetchMock.mock.calls[0] as [string, { body: string }])[1].body)).toEqual({ token: LINK, password: "a brand new long passphrase", name: "Ada" });
+
+    fetchMock.mockClear();
+    for (const name of [42, "x".repeat(256)]) {
+      expect((await setup.POST(setupRequest({ token: LINK, password: "a brand new long passphrase", name }))).status).toBe(400);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fetchMock.mockResolvedValue(jsonResponse(422, { detail: { code: "name_required", message: "Enter your name." } }));
+    expect(await (await setup.POST(setupRequest())).json()).toEqual({ detail: { code: "name_required", message: "Enter your name." } });
+  });
+
   it("does not exist outside session mode", async () => {
     vi.stubEnv("AUTH_MODE", "dev");
     expect((await setup.POST(setupRequest())).status).toBe(404);
@@ -406,5 +421,45 @@ describe("every authentication response is uncached", () => {
     for (const response of [await login.POST(loginRequest()), await setup.POST(setupRequest()), await logout.POST(post("/api/auth/logout", LOGGED_IN)), await login.POST(loginRequest(undefined, {}))]) {
       expect(response.headers.get("cache-control")).toBe("no-store");
     }
+  });
+});
+
+describe("POST /api/auth/password-reset", () => {
+  const request = (body: unknown = { email: "a@b.test" }, extra: Parameters<typeof post>[1] = PRE_AUTH) => post("/api/auth/password-reset", { ...extra, body });
+
+  it("passes only the address on and answers the same for every account", async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 202 }));
+    const response = await passwordReset.POST(request({ email: "a@b.test", extra: "x" }));
+
+    expect(response.status).toBe(202);
+    expect(await response.json()).toEqual({ ok: true });
+    const [url, init] = fetchMock.mock.calls[0] as [string, { body: string }];
+    expect(url).toBe("http://backend.test:8000/api/auth/password-reset");
+    expect(JSON.parse(init.body)).toEqual({ email: "a@b.test" });
+  });
+
+  it("needs Origin and the pre-auth pair, and an address, before FastAPI", async () => {
+    expect((await passwordReset.POST(request(undefined, { headers: { origin: ORIGIN }, cookies: {} }))).status).toBe(403);
+    for (const body of [{}, { email: 1 }, { email: "x".repeat(321) }]) expect((await passwordReset.POST(request(body))).status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("passes on a throttle and hides anything else", async () => {
+    fetchMock.mockResolvedValue(jsonResponse(429, {}, { "retry-after": "60" }));
+    const throttled = await passwordReset.POST(request());
+    expect(throttled.status).toBe(429);
+    expect(throttled.headers.get("retry-after")).toBe("60");
+    fetchMock.mockResolvedValue(jsonResponse(500, { detail: "secret" }));
+    expect((await passwordReset.POST(request())).status).toBe(502);
+  });
+});
+
+describe("POST /api/auth/setup for a person with a second factor", () => {
+  it("sets no session and sends them to sign in", async () => {
+    fetchMock.mockResolvedValue(jsonResponse(200, { sign_in_required: true }));
+    const response = await setup.POST(setupRequest());
+
+    expect(await response.json()).toEqual({ next: "/login?notice=password-set" });
+    expect(setCookies(response).some((c) => c.startsWith("bp_session="))).toBe(false);
   });
 });

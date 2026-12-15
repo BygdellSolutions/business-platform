@@ -132,3 +132,22 @@ describe("clientAddress: the browser cannot choose the value", () => {
     expect(clientAddress(headers("198.51.100.7"))).toBeNull();
   });
 });
+
+describe("clientAddress behind Cloudflare (TRUST_CF_CONNECTING_IP)", () => {
+  const headers = new Headers({ "cf-connecting-ip": "198.51.100.7", "x-forwarded-for": "6.6.6.6, 10.0.1.5" });
+
+  it("ignores Cloudflare's header unless the deployment says to trust it", () => {
+    expect(clientAddress(headers)).toBeNull();
+    vi.stubEnv("TRUST_CF_CONNECTING_IP", "yes"); // only the exact word "true" switches it on
+    expect(clientAddress(headers)).toBeNull();
+    vi.unstubAllEnvs();
+  });
+
+  it("uses it, never X-Forwarded-For, when trusted; anything that is not an address gives nothing", () => {
+    vi.stubEnv("TRUST_CF_CONNECTING_IP", "true");
+    expect(clientAddress(headers)).toBe("198.51.100.7");
+    expect(clientAddress(new Headers({ "cf-connecting-ip": "2001:db8::1" }))).toBe("2001:db8::1");
+    for (const bad of ["", "not-an-ip", "198.51.100.7, 6.6.6.6"]) expect(clientAddress(new Headers({ "cf-connecting-ip": bad, "x-forwarded-for": "6.6.6.6" }))).toBeNull();
+    vi.unstubAllEnvs();
+  });
+});

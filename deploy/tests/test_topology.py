@@ -105,7 +105,7 @@ def test_a_browser_request_really_goes_browser_to_bff_to_fastapi_to_postgres_and
         response = browser.post("/api/auth/setup", json={"token": token, "password": "a rehearsal passphrase 123"}, headers={"origin": stack.base, "x-pre-auth": pre.json()["token"]})
         assert response.status_code == 200, response.text
         assert "bp_session" in browser.cookies
-        home = browser.get("/")
+        home = browser.get("/organizations")  # "/" is the public homepage and sends a signed-in person here
         assert home.status_code == 200 and "operator@rehearsal.test" in home.text  # FastAPI resolved the session to the user
         assert browser.get("/dev-login").status_code == 404
         created = browser.post(

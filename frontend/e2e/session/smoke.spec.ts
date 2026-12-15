@@ -4,8 +4,8 @@ import { FREDRIK, ORG_A, ORG_B } from "../support";
 import { signInThroughPage } from "../auth-support";
 
 test("an unauthenticated browser is sent to /login and a real login reaches the organizations", async ({ page, context }) => {
-  await page.goto("/");
-  await expect(page).toHaveURL(/\/login$/);
+  await page.goto("/organizations"); // "/" is the public homepage
+  await expect(page).toHaveURL(/\/login/);
 
   await signInThroughPage(page, FREDRIK);
 
