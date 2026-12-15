@@ -174,7 +174,8 @@ def test_the_message_goes_to_support_and_a_confirmation_to_the_sender(client: Te
     assert url_1 == url_2 == "https://api.cloudflare.com/client/v4/accounts/acct123/email/sending/send"
     assert headers_1["Authorization"] == "Bearer secret-token-value" and headers_1["Content-type"] == "application/json"
     assert to_support["to"] == ["support@bygdell.solutions"] and to_support["reply_to"] == "anna@example.test"
-    assert to_support["from"] == settings.email_from and f"[{reference}]" in to_support["subject"] and MESSAGE in to_support["text"]
+    assert to_support["from"] == confirmation["from"] == "support@bygdell.solutions"
+    assert f"[{reference}]" in to_support["subject"] and MESSAGE in to_support["text"]
     assert confirmation["to"] == ["anna@example.test"] and reference in confirmation["subject"] and reference in confirmation["text"]
     assert MESSAGE not in confirmation["text"] and "Anna" not in confirmation["text"]  # nothing the sender wrote is echoed to anyone
     [ticket] = tickets(db_session)

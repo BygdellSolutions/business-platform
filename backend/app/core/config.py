@@ -126,7 +126,7 @@ class Settings(BaseSettings):
     cloudflare_account_id: str | None = None
     email_api_token: SecretStr | None = None
     email_from: str = "noreply@bygdell.solutions"  # the domain is enabled for sending in Cloudflare
-    # Where support requests are mailed (the person's own address is the Reply-To).
+    # Where support requests are mailed (the person's own address is the Reply-To); support mail is also sent FROM it.
     support_inbox: str = "support@bygdell.solutions"
     # Invoices sent to customers by email: from "<organization>@<domain>" (a sending subdomain onboarded in Cloudflare), Reply-To the organization.
     invoice_email_domain: str = "invoices.bygdell.solutions"

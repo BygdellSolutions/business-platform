@@ -85,6 +85,7 @@ def _to_support(ticket: SupportTicket) -> mail.EmailMessage:
         subject=f"[{ticket.reference}] Support request from {who}",
         text="\n".join(lines),
         reply_to=ticket.email,
+        from_address=settings.support_inbox,
     )
 
 
@@ -98,6 +99,7 @@ def _confirmation(ticket: SupportTicket) -> mail.EmailMessage:
             "If you did not send this message, you can ignore this email."
         ),
         reply_to=settings.support_inbox,
+        from_address=settings.support_inbox,
     )
 
 

@@ -186,3 +186,8 @@ showed the order's DATE under the heading "Order": a column shows what its headi
 Rule: before building a screen, find the screen that already does a similar job and follow it; before calling a table done, read each
 heading against its cells; when a display bug is reported, search every screen for the same pattern and add a guard test
 (`features/order-links.test.ts` fails for any link to an order written as a date).
+
+## Each kind of mail has its own sender (2026-12-15)
+
+Account mail comes from `noreply@bygdell.solutions`; support mail from `support@bygdell.solutions`, which the owner routes to
+their inbox. A new kind of mail asks which address it is from before reusing the default.

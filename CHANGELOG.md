@@ -11,7 +11,7 @@ All notable changes to `business-platform` will be documented in this file.
 - A set-password link no longer signs in a person who has two-factor authentication: they set the password and then sign in with their code.
 
 ### Changed
-- The platform's default sender address is now `noreply@bygdell.solutions`.
+- The platform's default sender address is now `noreply@bygdell.solutions`; support mail (the ticket and its confirmation) is sent from `support@bygdell.solutions`.
 
 ### Changed
 - Boxes on a record page are the same width: customer, horse, catalog item and supplier pages use one width for the form and History, and History fills the width of the order and invoice pages. The row of buttons beside "Deactivate ..." now stays on one line instead of wrapping.
