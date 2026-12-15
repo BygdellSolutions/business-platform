@@ -185,6 +185,10 @@ database, verified by `verify_restore`, followed by switching `DATABASE_URL`: ne
 throttles by the BFF's address (the S1 trade-off). The mechanism exists and is tested; **D5 must determine the real number of trusted proxy
 hops from the real Coolify/proxy chain and then set both values together.** Nothing is guessed here.
 
+Behind a Cloudflare Tunnel (staging), set `TRUST_CF_CONNECTING_IP=true` on the frontend instead of a hop count, with
+`TRUST_CLIENT_IP_HEADER=true` on the backend. The condition: the server is reachable through Cloudflare only (no forwarded
+ports 80/443), otherwise a caller can write the header and pick their own throttling key.
+
 ## D5 verification items
 
 Everything below depends on the real platform and is **not verified**:

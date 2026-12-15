@@ -98,7 +98,7 @@ describe("upstream authentication is built in one place", () => {
 
 describe("the authentication mode is decided in one place", () => {
   it("business code never reads AUTH_MODE, APP_ENV or PUBLIC_ORIGIN", () => {
-    const readers = ALL.filter((file) => /process\.env\.(AUTH_MODE|APP_ENV|PUBLIC_ORIGIN|TRUSTED_PROXY_HOPS|DEV_IDENTITY)/.test(read(file))).map(rel);
+    const readers = ALL.filter((file) => /process\.env\.(AUTH_MODE|APP_ENV|PUBLIC_ORIGIN|TRUSTED_PROXY_HOPS|TRUST_CF_CONNECTING_IP|DEV_IDENTITY)/.test(read(file))).map(rel);
     expect(readers).toEqual(["lib/auth/config.ts"]);
   });
 

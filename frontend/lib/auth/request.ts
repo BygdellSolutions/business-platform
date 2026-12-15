@@ -4,7 +4,7 @@ import { timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import type { NextRequest } from "next/server";
 
-import { authConfig, cookiePolicy, trustedProxyHops } from "@/lib/auth/config";
+import { authConfig, cookiePolicy, trustCloudflareIp, trustedProxyHops } from "@/lib/auth/config";
 import { CSRF_HEADER, PRE_AUTH_HEADER, isToken } from "@/lib/auth/cookies";
 
 /**
@@ -52,10 +52,16 @@ export function validPreAuth(request: NextRequest): boolean {
  * Only with TRUSTED_PROXY_HOPS = N >= 1 (N reverse proxies that each APPEND the address they saw to
  * `X-Forwarded-For`): the entry N places from the right is the address the outermost trusted proxy saw. Entries
  * further left are whatever the client wrote and are never used, so the browser cannot choose the value.
+ * With TRUST_CF_CONNECTING_IP=true it is Cloudflare's own header instead (a proxy behind a tunnel may replace
+ * X-Forwarded-For), and the hop count is not used.
  * With 0 hops (the default) nothing is forwarded. FastAPI trusts the result only with
  * TRUST_CLIENT_IP_HEADER=true, which is valid only while FastAPI is reachable from the BFF alone.
  */
 export function clientAddress(headers: Headers, hops: number = trustedProxyHops()): string | null {
+  if (trustCloudflareIp()) {
+    const address = headers.get("cf-connecting-ip") ?? "";
+    return isIP(address) !== 0 ? address : null;
+  }
   if (hops < 1) return null;
   const entries = (headers.get("x-forwarded-for") ?? "").split(",").map((entry) => entry.trim());
   if (entries.length < hops) return null;

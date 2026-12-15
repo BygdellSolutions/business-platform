@@ -16,7 +16,7 @@ own resource, with only its own variables:
 | `migrate.yml` | `MIGRATION_DATABASE_URL`, `RUNTIME_DB_ROLE` | no |
 | `backend.yml` | `DATABASE_URL`, `SECURITY_KEY`, `BFF_INTERNAL_SECRET`, `PUBLIC_ORIGIN`, `TRUST_CLIENT_IP_HEADER` | no |
 | `worker.yml` | the backend's variables plus `EMAIL_PROVIDER`, `CLOUDFLARE_ACCOUNT_ID`, `EMAIL_API_TOKEN` | no |
-| `frontend.yml` | `PUBLIC_ORIGIN`, `BACKEND_URL`, `BFF_INTERNAL_SECRET`, `TRUSTED_PROXY_HOPS` | yes (the only public service) |
+| `frontend.yml` | `PUBLIC_ORIGIN`, `BACKEND_URL`, `BFF_INTERNAL_SECRET`, `TRUSTED_PROXY_HOPS`, `TRUST_CF_CONNECTING_IP` | yes (the only public service) |
 
 ## Rules observed in Coolify
 

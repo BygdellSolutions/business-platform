@@ -88,6 +88,14 @@ export function trustedProxyHops(): number {
   return Number.parseInt(raw.trim(), 10);
 }
 
+/**
+ * Whether the client's address is Cloudflare's `CF-Connecting-IP` (default no). Only for a deployment that can be reached
+ * through Cloudflare alone: anyone who gets to the BFF another way can write that header themselves.
+ */
+export function trustCloudflareIp(): boolean {
+  return process.env.TRUST_CF_CONNECTING_IP === "true";
+}
+
 /** Why TRUSTED_PROXY_HOPS is set but unusable (it would silently mean 0 hops), or null. */
 export function trustedProxyHopsProblem(): string | null {
   const raw = process.env.TRUSTED_PROXY_HOPS;
