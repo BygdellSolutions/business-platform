@@ -50,7 +50,7 @@ test("the first user: the link becomes a password and a session, and the secret 
   await page.getByLabel("Repeat the password").fill(GOOD_PASSWORD);
   await page.getByTestId("setup-submit").click();
 
-  await expect(page).toHaveURL(`${BASE_URL}/`);
+  await expect(page).toHaveURL(`${BASE_URL}/organizations`);
   await expect(page.getByTestId("user-email")).toHaveText(email);
   expect(testRow(`select name from users where email = ${sql(email)}`)).toBe("Setup Person"); // chosen by the person, not the operator
   await expect(page.getByTestId("no-organizations")).toBeVisible(); // organization onboarding is a later step
@@ -90,7 +90,7 @@ test("the link works exactly once", async ({ page, context }) => {
   await page.getByLabel("New password").fill(GOOD_PASSWORD);
   await page.getByLabel("Repeat the password").fill(GOOD_PASSWORD);
   await page.getByTestId("setup-submit").click();
-  await expect(page).toHaveURL(`${BASE_URL}/`);
+  await expect(page).toHaveURL(`${BASE_URL}/organizations`);
   await context.clearCookies();
 
   await page.goto(`/setup?new#${token}`);
@@ -151,7 +151,7 @@ test("a mismatching repeat sends nothing, and a weak password shows the backend'
   await page.getByLabel("New password").fill(GOOD_PASSWORD);
   await page.getByLabel("Repeat the password").fill(GOOD_PASSWORD);
   await page.getByTestId("setup-submit").click();
-  await expect(page).toHaveURL(`${BASE_URL}/`);
+  await expect(page).toHaveURL(`${BASE_URL}/organizations`);
   await expect(page.getByTestId("user-email")).toHaveText(email);
 });
 
@@ -168,7 +168,7 @@ test("recovery: a reissued link replaces the password and ends the old sessions"
   await page.getByLabel("New password").fill(GOOD_PASSWORD);
   await page.getByLabel("Repeat the password").fill(GOOD_PASSWORD);
   await page.getByTestId("setup-submit").click();
-  await expect(page).toHaveURL(`${BASE_URL}/`);
+  await expect(page).toHaveURL(`${BASE_URL}/organizations`);
 
   expect((await direct(`${BACKEND_URL}/api/me/organizations`, { headers: { authorization: `Bearer ${oldSession}` } })).status).toBe(401);
   const other = await browser.newContext({ baseURL: BASE_URL });

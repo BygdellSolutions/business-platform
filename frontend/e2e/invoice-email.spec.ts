@@ -175,7 +175,11 @@ test("Send invoice by email and Record payment are buttons beside Download PDF t
   await page.goto(`/o/${world.orgId}/invoices/${issued.id}`);
 
   // one row: Download PDF, Send invoice by email, Record payment
-  const [pdf, email, payment] = await Promise.all(["download-pdf", "open-email", "open-payments"].map(async (id) => (await page.getByTestId(id).boundingBox())!));
+  const [pdf, email, payment] = await Promise.all(["download-pdf", "open-email", "open-payments"].map(async (id) => {
+    const button = page.getByTestId(id);
+    await expect(button).toBeVisible(); // boundingBox() of a button not yet shown is null (a slow CI machine shows that)
+    return (await button.boundingBox())!;
+  }));
   expect(Math.abs(pdf.y - email.y)).toBeLessThan(20);
   expect(Math.abs(pdf.y - payment.y)).toBeLessThan(20);
   expect(pdf.x).toBeLessThan(email.x);

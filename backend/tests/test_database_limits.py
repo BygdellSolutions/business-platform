@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from sqlalchemy import text
-from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy.exc import InterfaceError, InternalError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.orm import sessionmaker
 
@@ -80,7 +80,8 @@ def test_a_session_left_idle_inside_a_transaction_is_ended_by_the_server():
     try:
         connection.execute(text("select 1"))  # begins a transaction, then nothing happens
         time.sleep(1.5)
-        with pytest.raises((OperationalError, InterfaceError)):
+        # which class depends on whether the server's own message still arrives (Linux: InternalError) or only the closed socket
+        with pytest.raises((OperationalError, InterfaceError, InternalError)):
             connection.execute(text("select 1"))
     finally:
         connection.close()

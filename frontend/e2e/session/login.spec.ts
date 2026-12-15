@@ -38,7 +38,7 @@ test.describe("who gets in, and who is sent to /login", () => {
   test("a signed-in browser that opens /login is sent on, and the login offers a way back to the homepage", async ({ page }) => {
     await page.goto("/login");
     await page.getByRole("link", { name: "Go to homepage" }).click();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/\?home$/);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
     await signInThroughPage(page, FREDRIK);
@@ -210,11 +210,11 @@ test.describe("where login leads (no open redirects)", () => {
     "/api/auth/logout",
   ];
   for (const next of HOSTILE) {
-    test(`a hostile destination (${next}) ends on this site's home, never elsewhere`, async ({ page }) => {
+    test(`a hostile destination (${next}) ends on this site's own start page, never elsewhere`, async ({ page }) => {
       await signInThroughPage(page, FREDRIK, E2E_PASSWORD, next);
       await expect(page.getByRole("heading", { name: "Choose an organization" })).toBeVisible();
       expect(new URL(page.url()).origin).toBe(BASE_URL);
-      expect(new URL(page.url()).pathname).toBe("/");
+      expect(new URL(page.url()).pathname).toBe("/organizations"); // "/" sends a signed-in person on
     });
   }
 
@@ -225,7 +225,7 @@ test.describe("where login leads (no open redirects)", () => {
     await page.getByLabel("Email").fill(FREDRIK);
     await page.getByLabel("Password").fill(E2E_PASSWORD);
     await page.getByTestId("login-submit").click();
-    await expect(page).toHaveURL(`${BASE_URL}/`);
+    await expect(page).toHaveURL(`${BASE_URL}/organizations`);
   });
 });
 

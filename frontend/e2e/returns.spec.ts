@@ -75,7 +75,11 @@ test("Returns and Credit notes are buttons beside Download PDF; someone who cann
   const invoice = await issueInvoiceApi(context, world.orgId, await createInvoiceApi(context, world.orgId, [tx.id]));
 
   await page.goto(`/o/${world.orgId}/invoices/${invoice.id}`);
-  const buttons = await Promise.all(["download-pdf", "open-email", "open-payments", "open-returns", "open-credits"].map(async (id) => (await page.getByTestId(id).boundingBox())!));
+  const buttons = await Promise.all(["download-pdf", "open-email", "open-payments", "open-returns", "open-credits"].map(async (id) => {
+    const button = page.getByTestId(id);
+    await expect(button).toBeVisible(); // boundingBox() of a button not yet shown is null (a slow CI machine shows that)
+    return (await button.boundingBox())!;
+  }));
   for (let i = 1; i < buttons.length; i++) {
     expect(buttons[i].x).toBeGreaterThan(buttons[i - 1].x);
     expect(Math.abs(buttons[i].y - buttons[0].y)).toBeLessThan(20); // one row

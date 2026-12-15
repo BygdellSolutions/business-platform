@@ -83,13 +83,18 @@ test.describe("what can be invoiced", () => {
   });
 });
 
+// Due dates a form accepts must not be in the past, so they are counted from today.
+const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+const DUE = inDays(30);
+const LATER_DUE = inDays(60);
+
 test.describe("draft invoices", () => {
   test("creating a draft reserves the transactions and shows the stored document with the server's own numbers", async ({ page, context }) => {
     const s = await setup(context);
     await page.goto(`${list(world)}/new`);
     await pickRow(page, "2026-10-01");
     await pickRow(page, "2026-10-02");
-    await page.getByLabel("Due date", { exact: true }).fill("2026-11-15");
+    await page.getByLabel("Due date", { exact: true }).fill(DUE);
     await page.getByLabel("Description", { exact: true }).fill("October work");
     await page.getByTestId("submit").click();
 
@@ -100,7 +105,7 @@ test.describe("draft invoices", () => {
     await expect(page.getByTestId("party-customer-name")).toHaveText("Umeå HK");
     await expect(page.getByTestId("invoice-currency")).toHaveText("SEK");
     await expect(page.getByTestId("invoice-description")).toHaveText("October work");
-    await expect(page.getByTestId("invoice-due-date")).toHaveText("2026-11-15");
+    await expect(page.getByTestId("invoice-due-date")).toHaveText(DUE);
 
     // Every figure on the page is the string the API returned (compared with the API, not recomputed).
     const id = page.url().match(/invoices\/([0-9a-f-]{36})/)![1];
@@ -153,13 +158,13 @@ test.describe("draft invoices", () => {
 
     await page.getByTestId("edit-details").click();
     await page.getByLabel("Description", { exact: true }).fill("Edited");
-    await page.getByLabel("Due date", { exact: true }).fill("2026-12-24");
+    await page.getByLabel("Due date", { exact: true }).fill(LATER_DUE);
     await page.getByTestId("save-details").click();
 
     await expect(page.getByTestId("invoice-description")).toHaveText("Edited");
-    await expect(page.getByTestId("invoice-due-date")).toHaveText("2026-12-24");
+    await expect(page.getByTestId("invoice-due-date")).toHaveText(LATER_DUE);
     await expect(page.getByTestId("invoice-version")).toHaveText("2");
-    expect(testRow(`select description || '|' || due_date || '|' || version from invoices where id = ${sql(invoice.id)}`)).toBe("Edited|2026-12-24|2");
+    expect(testRow(`select description || '|' || due_date || '|' || version from invoices where id = ${sql(invoice.id)}`)).toBe(`Edited|${LATER_DUE}|2`);
 
     // The backend's validation answer appears on the control.
     await page.getByTestId("edit-details").click();

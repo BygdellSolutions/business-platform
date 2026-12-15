@@ -172,7 +172,8 @@ describe("deleting the organization", () => {
 
 describe("a copy of the data, and deleting", () => {
   const zip = () =>
-    Promise.resolve(new Response(new Blob(["PK"]), { status: 200, headers: { "content-type": "application/zip", "content-disposition": 'attachment; filename="export-ume-hast-rehab-2026-10-15.zip"' } }));
+    // a string body on purpose: Node 22 (CI) cannot read a jsdom Blob inside its own Response
+    Promise.resolve(new Response("PK", { status: 200, headers: { "content-type": "application/zip", "content-disposition": 'attachment; filename="export-ume-hast-rehab-2026-10-15.zip"' } }));
   let click: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
