@@ -57,7 +57,7 @@ class SlidingWindow:
             self._hits.clear()
 
 
-_windows = {"user": SlidingWindow(), "org": SlidingWindow(), "heavy": SlidingWindow(), "export": SlidingWindow(), "support": SlidingWindow()}
+_windows = {"user": SlidingWindow(), "org": SlidingWindow(), "heavy": SlidingWindow(), "export": SlidingWindow(), "support": SlidingWindow(), "reset": SlidingWindow(), "reset_email": SlidingWindow()}
 
 
 def enforce(bucket: str, key: str, limit: int, window: float = WINDOW_SECONDS) -> None:
@@ -69,6 +69,11 @@ def enforce(bucket: str, key: str, limit: int, window: float = WINDOW_SECONDS) -
             detail={"code": "rate_limited", "message": "Too many requests. Wait a moment and try again."},
             headers={"Retry-After": str(retry_after)},
         )
+
+
+def allow(bucket: str, key: str, limit: int, window: float = WINDOW_SECONDS) -> bool:
+    """Like `enforce`, for a caller that must not say it refused."""
+    return _windows[bucket].hit(key, limit, window) is None
 
 
 def tenant_request(ctx: TenantContext) -> None:

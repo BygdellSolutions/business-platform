@@ -15,6 +15,7 @@ own resource, with only its own variables:
 | `bootstrap.yml` | database superuser URL, role names and passwords | no; deploy ONCE per database, then delete the resource |
 | `migrate.yml` | `MIGRATION_DATABASE_URL`, `RUNTIME_DB_ROLE` | no |
 | `backend.yml` | `DATABASE_URL`, `SECURITY_KEY`, `BFF_INTERNAL_SECRET`, `PUBLIC_ORIGIN`, `TRUST_CLIENT_IP_HEADER` | no |
+| `worker.yml` | the backend's variables plus `EMAIL_PROVIDER`, `CLOUDFLARE_ACCOUNT_ID`, `EMAIL_API_TOKEN` | no |
 | `frontend.yml` | `PUBLIC_ORIGIN`, `BACKEND_URL`, `BFF_INTERNAL_SECRET`, `TRUSTED_PROXY_HOPS` | yes (the only public service) |
 
 ## Rules observed in Coolify
@@ -33,7 +34,8 @@ own resource, with only its own variables:
 1. backup (D4) when the database holds data; it must succeed;
 2. `migrate` resource: its deployment must finish successfully (the gate makes a failed migration a failed deployment);
 3. `backend` resource: its deployment finishes only when the backend is READY (exact Alembic head);
-4. `frontend` resource.
+4. `worker` resource (without it no queued email is ever sent);
+5. `frontend` resource.
 
 Exact-head readiness is the backstop if the order is broken: a backend whose database is not at its head never becomes ready.
 **Frontend -> backend:** Coolify drops Compose network aliases and its own `custom_network_aliases` for Compose resources, and

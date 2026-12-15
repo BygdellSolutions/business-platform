@@ -25,6 +25,16 @@ class SetupRequest(BaseModel):
         return (value or "").strip() or None
 
 
+class PasswordResetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(max_length=320)
+
+
+class SignInRequired(BaseModel):
+    sign_in_required: bool = True
+
+
 class ChangePasswordRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

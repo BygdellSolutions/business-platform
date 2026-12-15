@@ -111,6 +111,7 @@ describe("the authentication mode is decided in one place", () => {
       "app/api/organizations/route.ts",
       "app/api/support/route.ts", // the public support box: same-origin in either mode, a signed-in visitor is recognised
       "app/dev-login/page.tsx",
+      "app/forgot-password/page.tsx",
       "app/invite/page.tsx",
       "app/login/page.tsx",
       "app/o/[orgId]/layout.tsx",

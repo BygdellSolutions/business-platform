@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { isToken } from "@/lib/auth/cookies";
-import { callAuthEndpoint, parseSession, preAuthProblem, problem, readJsonObject, retryAfter, sessionModeOnly, signedIn } from "@/lib/auth/handlers";
+import { callAuthEndpoint, json, parseSession, preAuthProblem, problem, readJsonObject, retryAfter, sessionModeOnly, signedIn } from "@/lib/auth/handlers";
 import { instrument } from "@/lib/observability";
 
 /**
@@ -29,7 +29,10 @@ export const POST = instrument(async function POST(request: NextRequest) {
   }
 
   if (upstream.status === 200) {
-    const session = parseSession(await upstream.json().catch(() => undefined));
+    const answer: unknown = await upstream.json().catch(() => undefined);
+    // A person with a second factor gets no session from a link: they sign in with the new password and their code.
+    if ((answer as { sign_in_required?: unknown } | undefined)?.sign_in_required === true) return json({ next: "/login?notice=password-set" });
+    const session = parseSession(answer);
     return session === null ? problem(502, "unavailable", "Setting a password is unavailable right now.") : signedIn(session, "/");
   }
   if (upstream.status === 400) return problem(400, "invalid_setup_link", "This link is invalid or has expired.");

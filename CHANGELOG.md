@@ -4,6 +4,15 @@ All notable changes to `business-platform` will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- "Forgot password?" on the sign-in page: an emailed, single-use link (30 minutes) to choose a new password, with the same answer whether or not the address has an account, limits per address and per source, and a "your password was changed" notice. Needs a running job worker (`deploy/coolify/worker.yml`) to send anything.
+
+### Security
+- A set-password link no longer signs in a person who has two-factor authentication: they set the password and then sign in with their code.
+
+### Changed
+- The platform's default sender address is now `noreply@bygdell.solutions`.
+
 ### Changed
 - Boxes on a record page are the same width: customer, horse, catalog item and supplier pages use one width for the form and History, and History fills the width of the order and invoice pages. The row of buttons beside "Deactivate ..." now stays on one line instead of wrapping.
 - On a supplier, the deliveries are now a tinted "Deliveries (n)" button beside "Deactivate supplier" that opens a pop-up window (as on invoices, catalog items, horses and customers) instead of a section down the page.

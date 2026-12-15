@@ -17,7 +17,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.base import Base
 
 SESSION_REVOKED_REASONS = ("logout", "rotated", "password_changed", "cap", "disabled", "setup", "operator")
-SETUP_PURPOSES = ("set_password",)
+SETUP_PURPOSES = ("set_password", "reset_password")
 # The only things a security event can say. A fixed list keeps rows small and meaningful.
 SECURITY_EVENT_TYPES = (
     "login_success",

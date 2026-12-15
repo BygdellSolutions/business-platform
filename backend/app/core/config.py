@@ -125,7 +125,7 @@ class Settings(BaseSettings):
     email_provider: Literal["log", "cloudflare"] = "log"
     cloudflare_account_id: str | None = None
     email_api_token: SecretStr | None = None
-    email_from: str = "no-reply@noreply.bygdell.solutions"  # a sending subdomain already onboarded in Cloudflare (DNS ready)
+    email_from: str = "noreply@bygdell.solutions"  # the domain is enabled for sending in Cloudflare
     # Where support requests are mailed (the person's own address is the Reply-To).
     support_inbox: str = "support@bygdell.solutions"
     # Invoices sent to customers by email: from "<organization>@<domain>" (a sending subdomain onboarded in Cloudflare), Reply-To the organization.
@@ -185,6 +185,10 @@ class Settings(BaseSettings):
 
     # --- operator links and retention -----------------------------------------------------------------------------------------------
     setup_token_ttl_hours: int = 24
+    # "Forgot password?": how long an emailed link works, and how many may be asked for (per address and per source)
+    password_reset_ttl_minutes: int = 30
+    password_reset_per_email_per_hour: int = 3
+    password_reset_per_source_per_hour: int = 10
     invitation_ttl_days: int = 7  # how long an organization invitation can be accepted
     # The canonical browser origin, used to print setup links. Required (https, not localhost) in production;
     # development defaults to the Next.js dev origin.
@@ -247,6 +251,9 @@ class Settings(BaseSettings):
             ("setup_source_max_failures", 1),
             ("password_change_max_failures", 1),
             ("setup_token_ttl_hours", 1),
+            ("password_reset_ttl_minutes", 1),
+            ("password_reset_per_email_per_hour", 1),
+            ("password_reset_per_source_per_hour", 1),
             ("invitation_ttl_days", 1),
             ("security_event_retention_days", 1),  # the database trigger also refuses deleting events younger than a day
             ("auth_record_retention_days", 1),

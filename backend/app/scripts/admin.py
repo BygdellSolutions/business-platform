@@ -45,11 +45,6 @@ def _user_by_email(db: Session, email: str) -> User:
     return user
 
 
-def setup_link(token: str, *, ask_name: bool = False) -> str:
-    # `?new` only tells the page to ask for the person's name (not a secret; the backend still decides).
-    return f"{settings.public_origin.rstrip('/')}/setup{'?new' if ask_name else ''}#{token}"
-
-
 def bootstrap_user(db: Session, *, email: str, name: str = "", can_create_organizations: bool = True) -> str:
     # Without a name the person enters their own on the setup page (an empty name until then).
     # can_create_organizations=False gives the account an owned-organization limit of 0 (it may own none).
@@ -64,7 +59,7 @@ def bootstrap_user(db: Session, *, email: str, name: str = "", can_create_organi
     db.flush()
     token = auth_service.issue_setup_token(db, user, clock.utcnow(), detail="bootstrap")
     db.commit()
-    return setup_link(token, ask_name=not user.name)
+    return auth_service.setup_link(token, ask_name=not user.name)
 
 
 def reissue_setup_link(db: Session, *, email: str) -> str:
@@ -74,7 +69,7 @@ def reissue_setup_link(db: Session, *, email: str) -> str:
         raise OperatorError("That user is disabled. Enable the user first.")
     token = auth_service.issue_setup_token(db, user, clock.utcnow(), detail="reissue")
     db.commit()
-    return setup_link(token, ask_name=not user.name)
+    return auth_service.setup_link(token, ask_name=not user.name)
 
 
 def disable_user(db: Session, *, email: str) -> int:

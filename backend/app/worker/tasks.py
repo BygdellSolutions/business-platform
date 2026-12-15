@@ -2,8 +2,10 @@
 
 import logging
 
+import procrastinate
 from procrastinate import JobContext
 
+from app.core import auth_service
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.core.jobs import failed_jobs
@@ -52,3 +54,20 @@ def report_failed_jobs(timestamp: int) -> None:
     if failed:
         log.error("jobs failed for good", extra={"count": len(failed), "jobs": [(job["id"], job["task_name"]) for job in failed[:20]]})
 
+
+
+# A mail provider that is down or throttling: wait a minute, then longer, then give up (the job stays visible as failed).
+EMAIL_RETRY = procrastinate.RetryStrategy(max_attempts=5, wait=60, linear_wait=240)
+
+
+@app.task(name="auth.send_password_reset", queue="email", retry=EMAIL_RETRY)
+def send_password_reset(user_id: str) -> None:
+    """Running it twice sends two emails and only the newest link works, which is harmless: no `jobs.once` needed."""
+    with SessionLocal() as db:
+        auth_service.send_password_reset(db, user_id)
+
+
+@app.task(name="auth.send_password_changed", queue="email", retry=EMAIL_RETRY)
+def send_password_changed(user_id: str) -> None:
+    with SessionLocal() as db:
+        auth_service.send_password_changed(db, user_id)

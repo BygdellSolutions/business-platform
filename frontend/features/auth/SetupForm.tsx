@@ -71,8 +71,8 @@ export function SetupForm() {
       if (response.ok) {
         token.current = null;
         // A full page load on purpose: every server component must see the new session.
-        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-        window.location.assign("/");
+        const answer = (await response.json().catch(() => undefined)) as { next?: unknown } | undefined;
+        window.location.assign(answer?.next === "/login?notice=password-set" ? answer.next : "/");
         return;
       }
       const body = (await response.json().catch(() => undefined)) as { detail?: { code?: string; message?: string } } | undefined;

@@ -11,6 +11,7 @@ const NOTICES: Record<string, string> = {
   "signed-out": "You have been signed out.",
   "signed-out-unconfirmed": "You are signed out of this browser. We could not confirm that the server ended the session; it ends by itself when it expires.",
   "session-ended": "Your session has ended. Sign in again.",
+  "password-set": "Your password is set. Sign in with it and your code.",
 };
 
 /**

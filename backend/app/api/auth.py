@@ -15,7 +15,7 @@ from app.core.config import settings
 from app.core.db import get_db
 from app.models import User
 from app.models.auth import AuthSession
-from app.schemas.auth import AuthUser, ChangePasswordRequest, LoginRequest, MfaLoginRequest, MfaRequiredResponse, SessionInfo, SessionResponse, SessionsEnded, SetupRequest
+from app.schemas.auth import AuthUser, ChangePasswordRequest, LoginRequest, MfaLoginRequest, MfaRequiredResponse, PasswordResetRequest, SessionInfo, SessionResponse, SessionsEnded, SetupRequest, SignInRequired
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -94,9 +94,17 @@ def login_with_second_factor(payload: MfaLoginRequest, request: Request, db: Ses
     return _issued(db, issued)
 
 
-@router.post("/setup", response_model=SessionResponse, dependencies=[Depends(session_mode_only)])
-def redeem_setup_link(payload: SetupRequest, request: Request, db: Session = Depends(get_db)) -> SessionResponse:
-    """Use a single-use set-password link (issued by the operator CLI): sets the password and signs in."""
+@router.post("/password-reset", status_code=status.HTTP_202_ACCEPTED, dependencies=[Depends(session_mode_only)])
+def request_password_reset(payload: PasswordResetRequest, request: Request, db: Session = Depends(get_db)) -> Response:
+    """Ask for a reset link by email. The answer is the same whether or not the address has an account."""
+    auth_service.request_password_reset(db, address=payload.email, source=security_events.client_source(request))
+    return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+@router.post("/setup", response_model=SessionResponse | SignInRequired, dependencies=[Depends(session_mode_only)])
+def redeem_setup_link(payload: SetupRequest, request: Request, db: Session = Depends(get_db)) -> SessionResponse | SignInRequired:
+    """Use a single-use set-password link (from the operator CLI or a reset email): sets the password and signs in,
+    except for a person with a second factor, who then signs in as usual."""
     try:
         issued = auth_service.redeem_setup(
             db,
@@ -116,7 +124,7 @@ def redeem_setup_link(payload: SetupRequest, request: Request, db: Session = Dep
         raise _throttled(error)
     except auth_service.AuthBusy:
         raise _busy()
-    return _issued(db, issued)
+    return SignInRequired() if issued is None else _issued(db, issued)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(session_mode_only)])
