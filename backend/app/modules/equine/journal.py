@@ -32,7 +32,7 @@ from app.core.tenant_scope import create_scoped, get_scoped_or_404, reference_er
 from app.core.versioning import ensure_current
 from app.models import Customer, Organization, OrganizationUser, Role, User
 from app.modules.equine.journal_schemas import CorrectionRead, CorrectionWrite, DraftOverview, JournalCreate, JournalRead, JournalSummary, JournalUpdate
-from app.modules.equine.models import DIAGRAM_VERSION, JOURNAL_DRAFT, JOURNAL_FINAL, Horse, HorseJournalCorrection, HorseJournalEntry
+from app.modules.equine.models import DIAGRAM_VERSION, JOURNAL_DRAFT, JOURNAL_FINAL, Horse, HorseJournalCorrection, HorseJournalEntry, HorseJournalFollowUpDone
 
 router = APIRouter(prefix="/{horse_id}/journal", tags=["horse journal"])
 
@@ -239,6 +239,18 @@ def update_entry(
     return _read(db, ctx, entry)
 
 
+@router.post("/{entry_id}/follow-up-done", response_model=JournalRead)
+def follow_up_done(horse_id: uuid.UUID, entry_id: uuid.UUID, ctx: TenantContext = Depends(journal_access), db: Session = Depends(get_db)) -> JournalRead:
+    """Tick off an open follow-up without writing an entry: anyone with the journal may (as they may clear it by writing one)."""
+    entry = _entry_or_404(db, ctx, horse_id, entry_id, lock=True)
+    if db.scalar(_open_follow_ups(ctx).where(HorseJournalEntry.id == entry.id)) is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail={"code": "follow_up_not_open", "message": "This follow-up is no longer open"})
+    done = create_scoped(db, ctx, HorseJournalFollowUpDone, entry_id=entry.id, follow_up_on=entry.follow_up_on)
+    audit.created(db, ctx, done, "horse_journal_follow_up", context=("horse", horse_id), fields=("follow_up_on",))
+    commit_and_refresh(db, done)
+    return _read(db, ctx, entry)
+
+
 @router.post("/{entry_id}/finalize", response_model=JournalRead)
 def finalize_entry(
     horse_id: uuid.UUID,
@@ -254,6 +266,7 @@ def finalize_entry(
     if not entry.body.strip() and not entry.marks:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="An entry needs some text or at least one mark before it is finalized")
     values = {"status": JOURNAL_FINAL, "finalized_at": datetime.now(timezone.utc), "finalized_by": ctx.user.id, "version": entry.version + 1}
+    values["updated_by"] = ctx.user.id  # in the same write: once final, the database refuses a second one
     audit.apply_audited_update(db, ctx, entry, "horse_journal_entry", values, context=("horse", horse_id), fields=AUDITED)
     return _read(db, ctx, entry)
 
@@ -315,9 +328,9 @@ def _my_drafts(ctx: TenantContext):
 
 
 def _open_follow_ups(ctx: TenantContext):
-    """Entries whose follow-up is still to do. Nothing is ticked off: a later entry of the same horse (draft or finalized) replaces it
-    when it sets a follow-up date of its own, or its visit is on or after the date (so a second note the same day does not). That
-    leaves at most one per horse. Inactive horses are left out. Everyone with the journal sees all of them (they may read every entry)."""
+    """Entries whose follow-up is still to do: not ticked off, and not replaced by a later entry of the same horse (draft or
+    finalized, but not an untouched empty one) that sets a follow-up date of its own, or whose visit is on or after the date (so a
+    second note the same day does not). That leaves at most one per horse. Inactive horses are left out. Everyone with the journal sees all of them (they may read every entry)."""
     later = aliased(HorseJournalEntry)
     zone = select(func.coalesce(Organization.timezone, FALLBACK_ZONE)).where(Organization.id == ctx.organization_id).scalar_subquery()
     return (
@@ -327,9 +340,16 @@ def _open_follow_ups(ctx: TenantContext):
             Horse.active,
             HorseJournalEntry.follow_up_on.is_not(None),
             ~exists().where(
+                HorseJournalFollowUpDone.organization_id == HorseJournalEntry.organization_id,
+                HorseJournalFollowUpDone.entry_id == HorseJournalEntry.id,
+                HorseJournalFollowUpDone.follow_up_on == HorseJournalEntry.follow_up_on,
+            ),
+            ~exists().where(
                 later.organization_id == HorseJournalEntry.organization_id,
                 later.horse_id == HorseJournalEntry.horse_id,
                 tuple_(later.visit_at, later.number) > tuple_(HorseJournalEntry.visit_at, HorseJournalEntry.number),
+                # "New entry" saves an empty draft at once: opening one and leaving must not lose the follow-up.
+                or_(later.status == JOURNAL_FINAL, func.btrim(later.body) != "", func.jsonb_array_length(later.marks) > 0, later.follow_up_on.is_not(None)),
                 or_(later.follow_up_on.is_not(None), func.date(func.timezone(zone, later.visit_at)) >= HorseJournalEntry.follow_up_on),
             ),
         )

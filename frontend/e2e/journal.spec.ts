@@ -319,4 +319,13 @@ test("follow-ups of every horse are listed with their colour, and counted on the
   await expect(rows.first().locator(".badge.tone-danger")).toHaveText("Overdue");
   await expect(rows.nth(1).locator(".badge.tone-success")).toHaveText("Upcoming");
   await page.screenshot({ path: process.env.FOLLOW_UP_SHOT ?? "test-results/follow-ups.png" });
+
+  // Done asks first, then takes the row off; Write entry opens a new entry for that horse.
+  await rows.nth(1).getByTestId("follow-up-done").click();
+  await rows.nth(1).getByTestId("follow-up-done-confirm").click();
+  await expect(rows).toHaveCount(1);
+  await rows.first().getByTestId("new-journal-entry").click();
+  await expect(page.getByTestId("journal-editor")).toBeVisible();
+  await page.goto(`/o/${world.orgId}/follow-ups`);
+  await expect(rows).toHaveCount(1); // left empty, it clears nothing
 });

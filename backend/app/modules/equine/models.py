@@ -207,3 +207,20 @@ class HorseJournalCorrection(TenantOwned, Authored, Base):
 
     entry_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     body: Mapped[str] = mapped_column(Text)
+
+
+class HorseJournalFollowUpDone(TenantOwned, Authored, Base):
+    """A follow-up ticked off without a new entry. Kept beside the entry because a finalized entry never changes; it names the date
+    that was ticked off, so a draft whose date is changed afterwards is open again."""
+
+    __tablename__ = "horse_journal_follow_ups_done"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "entry_id"], ["horse_journal_entries.organization_id", "horse_journal_entries.id"],
+            ondelete="CASCADE", name="fk_horse_journal_follow_ups_done_entry",
+        ),
+        UniqueConstraint("organization_id", "entry_id", "follow_up_on", name="uq_horse_journal_follow_ups_done_entry_date"),
+    )
+
+    entry_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    follow_up_on: Mapped[date] = mapped_column(Date)

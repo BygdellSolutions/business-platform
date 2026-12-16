@@ -252,7 +252,7 @@ def test_the_backup_is_a_whole_database_custom_format_dump_with_a_manifest(drill
     assert manifest["format"] == "bp-backup/1" and manifest["label"] == "drill" and manifest["git_revision"] == "drill"
     assert manifest["pg_dump_major_version"] == 17 and manifest["postgres_server_version"].startswith("17")
     assert manifest["dump"]["bytes"] > 0 and len(manifest["dump"]["sha256"]) == 64
-    for table in ("organizations", "users", "organization_users", "user_credentials", "auth_sessions", "user_setup_tokens", "organization_invitations", "security_events", "customers", "items", "horses", "transactions", "invoices", "invoice_pdfs", "custom_field_values", "alembic_version"):
+    for table in ("organizations", "users", "organization_users", "user_credentials", "user_mfa", "auth_sessions", "user_setup_tokens", "organization_invitations", "security_events", "customers", "items", "horses", "transactions", "invoices", "invoice_pdfs", "custom_field_values", "alembic_version"):
         assert manifest["table_counts"][table] > 0, table  # nothing is excluded, and the fixture is representative
     assert manifest["invoice_pdfs"]["count"] == 2 and manifest["invoice_pdfs"]["bytes"] > 40_000
     assert manifest["toc_entries"] > 100  # tables, indexes, triggers, functions, constraints, sequences, data

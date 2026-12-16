@@ -5,6 +5,8 @@ import { ListFilters } from "@/components/ui/ListFilters";
 import { Pagination } from "@/components/ui/Pagination";
 import { SortHeader } from "@/components/ui/SortHeader";
 import { followUpState } from "@/features/journal/follow-up";
+import { FollowUpDone } from "@/features/journal/FollowUpDone";
+import { NewJournalEntry } from "@/features/journal/NewJournalEntry";
 import { readActiveRole } from "@/lib/active-role";
 import type { JournalSummary, Organization } from "@/lib/api/types";
 import { formatShortDate } from "@/lib/dates";
@@ -49,7 +51,7 @@ export default async function FollowUpsPage({
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-[28px] leading-tight font-semibold tracking-tight">Follow-ups</h1>
-      <p className="text-sm text-zinc-600 dark:text-zinc-400">A horse leaves the list when a journal entry is written for a visit on or after the date. A newer follow-up date replaces the old one.</p>
+      <p className="text-sm text-zinc-600 dark:text-zinc-400">A horse leaves the list when you press Done, or write a journal entry for a visit on or after the date. A newer follow-up date replaces the old one.</p>
       <div className="panel flex flex-col gap-3">
         <ListFilters action={listBase} params={list} activeStatus={false} />
         {rows.length === 0 ? (
@@ -64,7 +66,10 @@ export default async function FollowUpsPage({
                   {heading("Owner", "owner")}
                   {heading("Last visit", "visit")}
                   {heading("By", "by")}
-                  <th className="py-1">Notes</th>
+                  <th className="py-1 pr-4">Notes</th>
+                  <th className="py-1">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -87,7 +92,13 @@ export default async function FollowUpsPage({
                         </Link>
                       </td>
                       <td className="py-1 pr-4">{entry.practitioner_name}</td>
-                      <td className="py-1 text-zinc-700 dark:text-zinc-300">{entry.preview}</td>
+                      <td className="py-1 pr-4 text-zinc-700 dark:text-zinc-300">{entry.preview}</td>
+                      <td className="py-1">
+                        <div className="flex items-start gap-2 whitespace-nowrap">
+                          <NewJournalEntry horseId={entry.horse_id} label="Write entry" variant="secondary" />
+                          <FollowUpDone horseId={entry.horse_id} entryId={entry.id} />
+                        </div>
+                      </td>
                     </tr>
                   );
                 })}
