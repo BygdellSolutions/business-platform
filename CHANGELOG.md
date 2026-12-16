@@ -5,7 +5,7 @@ All notable changes to `business-platform` will be documented in this file.
 ## [Unreleased]
 
 ### Added
-- Follow-ups page (Equine) and a dashboard count: every horse's journal follow-up date in one list, marked overdue, today, within 7 days or upcoming. A journal entry for a later visit takes the horse off the list; inactive horses are left out.
+- Follow-ups page (Equine) and a dashboard count: every horse's journal follow-up date in one list, marked overdue, today, within 7 days or upcoming. A journal entry for a visit on or after the date takes the horse off the list, and a newer follow-up date replaces the old one; inactive horses are left out.
 - "Forgot password?" on the sign-in page: an emailed, single-use link (30 minutes) to choose a new password, with the same answer whether or not the address has an account, limits per address and per source, and a "your password was changed" notice. Needs a running job worker (`deploy/coolify/worker.yml`) to send anything.
 
 ### Security

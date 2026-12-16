@@ -25,12 +25,12 @@ from app.core import audit
 from app.core.authz import roles_required
 from app.core.db import get_db
 from app.core.entity_registry import registry
-from app.core.org_time import organization_today
+from app.core.org_time import FALLBACK_ZONE, organization_today
 from app.core.query import commit_and_refresh, contains_pattern, number_matches
 from app.core.tenant import TenantContext
 from app.core.tenant_scope import create_scoped, get_scoped_or_404, reference_error, scoped_select
 from app.core.versioning import ensure_current
-from app.models import Customer, OrganizationUser, Role, User
+from app.models import Customer, Organization, OrganizationUser, Role, User
 from app.modules.equine.journal_schemas import CorrectionRead, CorrectionWrite, DraftOverview, JournalCreate, JournalRead, JournalSummary, JournalUpdate
 from app.modules.equine.models import DIAGRAM_VERSION, JOURNAL_DRAFT, JOURNAL_FINAL, Horse, HorseJournalCorrection, HorseJournalEntry
 
@@ -315,9 +315,11 @@ def _my_drafts(ctx: TenantContext):
 
 
 def _open_follow_ups(ctx: TenantContext):
-    """Entries whose follow-up is still to do: nothing is ticked off, a later visit of the same horse (draft or finalized) replaces it,
-    so there is at most one per horse. Inactive horses are left out. Everyone with the journal sees all of them (they may read every entry)."""
+    """Entries whose follow-up is still to do. Nothing is ticked off: a later entry of the same horse (draft or finalized) replaces it
+    when it sets a follow-up date of its own, or its visit is on or after the date (so a second note the same day does not). That
+    leaves at most one per horse. Inactive horses are left out. Everyone with the journal sees all of them (they may read every entry)."""
     later = aliased(HorseJournalEntry)
+    zone = select(func.coalesce(Organization.timezone, FALLBACK_ZONE)).where(Organization.id == ctx.organization_id).scalar_subquery()
     return (
         scoped_select(HorseJournalEntry, ctx)
         .join(Horse, (Horse.organization_id == HorseJournalEntry.organization_id) & (Horse.id == HorseJournalEntry.horse_id))
@@ -328,6 +330,7 @@ def _open_follow_ups(ctx: TenantContext):
                 later.organization_id == HorseJournalEntry.organization_id,
                 later.horse_id == HorseJournalEntry.horse_id,
                 tuple_(later.visit_at, later.number) > tuple_(HorseJournalEntry.visit_at, HorseJournalEntry.number),
+                or_(later.follow_up_on.is_not(None), func.date(func.timezone(zone, later.visit_at)) >= HorseJournalEntry.follow_up_on),
             ),
         )
     )

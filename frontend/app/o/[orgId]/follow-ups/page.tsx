@@ -15,7 +15,7 @@ import { formatDay } from "@/lib/timestamps";
 
 const SORTS = ["follow_up", "horse", "owner", "visit", "by"] as const;
 
-/** Every horse waiting for a follow-up, earliest date first. A later journal entry for the horse takes it off the list. */
+/** Every horse waiting for a follow-up, earliest date first. See the backend for what takes a horse off the list. */
 export default async function FollowUpsPage({
   params,
   searchParams,
@@ -49,7 +49,7 @@ export default async function FollowUpsPage({
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-[28px] leading-tight font-semibold tracking-tight">Follow-ups</h1>
-      <p className="text-sm text-zinc-600 dark:text-zinc-400">A horse leaves the list when you write a journal entry for a later visit.</p>
+      <p className="text-sm text-zinc-600 dark:text-zinc-400">A horse leaves the list when a journal entry is written for a visit on or after the date. A newer follow-up date replaces the old one.</p>
       <div className="panel flex flex-col gap-3">
         <ListFilters action={listBase} params={list} activeStatus={false} />
         {rows.length === 0 ? (

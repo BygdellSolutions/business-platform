@@ -72,7 +72,11 @@ def test_a_follow_up_is_listed_until_a_later_visit_replaces_it(client: TestClien
 
     _draft(client, kalle, owner, visit_at="2025-12-01T10:00:00+00:00")  # written afterwards about an EARLIER visit: still to do
     assert due() == 1
-    _draft(client, kalle, owner, visit_at="2026-03-01T10:00:00+00:00")  # a later visit: done
+    _draft(client, kalle, owner, visit_at="2026-01-10T11:00:00+00:00")  # a second note the same day, no date of its own: still to do
+    assert listed()[0] == ("Kalle", "2026-02-01") and due() == 1
+    _draft(client, kalle, owner, visit_at="2026-01-20T10:00:00+00:00", follow_up_on="2026-02-05")  # a new date replaces the old one
+    assert listed()[0] == ("Kalle", "2026-02-05") and due() == 1
+    _draft(client, kalle, owner, visit_at="2026-03-01T10:00:00+00:00")  # a visit on or after the date: done
     assert listed() == [("Storm", "2099-01-01")] and due() == 0
 
     storm.active = False
