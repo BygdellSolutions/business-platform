@@ -296,3 +296,27 @@ test("a draft saves itself: nothing is pressed, and the text and the mark are th
   await expect(page.getByTestId("marks-list").locator("li")).toHaveCount(1);
   await expect(page.getByTestId("save-status")).toHaveText("All changes saved");
 });
+
+test("follow-ups of every horse are listed with their colour, and counted on the dashboard", async ({ page, context }) => {
+  world = createWorld({ label: "JournalFollowUp" });
+  await signIn(context, world.email);
+  const owner = (await createCustomer(context, world.orgId, "Anna Andersson")).id;
+  for (const [name, date] of [["Kalle", "2020-01-01"], ["Sigge", "2099-01-01"]]) {
+    const horse = await createHorse(context, world.orgId, { name, owner_customer_id: owner });
+    await startEntry(page, world.orgId, horse.id);
+    await page.getByLabel("Follow-up date (optional)").fill(date);
+    await page.getByLabel(/Observations/).fill("Check again");
+    await page.getByTestId("save-draft").click();
+    await expect(page.getByTestId("save-status")).toHaveText("All changes saved");
+  }
+
+  await page.goto(`/o/${world.orgId}`);
+  await expect(page.getByTestId("card-follow-ups-count")).toHaveText("1"); // only what is due
+  await page.getByTestId("card-follow-ups").click();
+  const rows = page.getByTestId("follow-up-row");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("Kalle");
+  await expect(rows.first().locator(".badge.tone-danger")).toHaveText("Overdue");
+  await expect(rows.nth(1).locator(".badge.tone-success")).toHaveText("Upcoming");
+  await page.screenshot({ path: process.env.FOLLOW_UP_SHOT ?? "test-results/follow-ups.png" });
+});

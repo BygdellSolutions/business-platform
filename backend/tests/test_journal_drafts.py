@@ -57,6 +57,37 @@ def test_finalizing_or_deleting_a_draft_takes_it_off_the_list(client: Session, w
     assert _count(client, people["owner"]) == 0 and client.get("/api/journal/drafts", headers=people["owner"]).json() == []
 
 
+def test_a_follow_up_is_listed_until_a_later_visit_replaces_it(client: TestClient, db_session: Session, world):
+    org, kalle, storm, people = world
+    owner = people["owner"]
+    def listed(headers=owner):
+        return [(r["horse_name"], r["follow_up_on"]) for r in client.get("/api/journal/follow-ups", headers=headers).json()]
+    def due():
+        return client.get("/api/journal/summary", headers=owner).json()["follow_ups_due"]
+
+    _draft(client, kalle, owner, visit_at="2026-01-10T10:00:00+00:00", follow_up_on="2026-02-01")
+    _draft(client, storm, people["employee"], visit_at="2026-01-11T10:00:00+00:00", follow_up_on="2099-01-01")
+    assert listed() == [("Kalle", "2026-02-01"), ("Storm", "2099-01-01")] == listed(people["employee2"]) and due() == 1
+    assert client.get("/api/journal/follow-ups", headers=owner).json()[0]["owner_name"] == "Anna Andersson"
+
+    _draft(client, kalle, owner, visit_at="2025-12-01T10:00:00+00:00")  # written afterwards about an EARLIER visit: still to do
+    assert due() == 1
+    _draft(client, kalle, owner, visit_at="2026-03-01T10:00:00+00:00")  # a later visit: done
+    assert listed() == [("Storm", "2099-01-01")] and due() == 0
+
+    storm.active = False
+    db_session.commit()
+    assert listed() == []
+
+    other = make_org(db_session, "Other")
+    stranger = _person(db_session, other, Role.OWNER, "Stranger")
+    storm.active = True
+    db_session.commit()
+    assert listed(stranger) == [] and client.get("/api/journal/summary", headers=stranger).json()["follow_ups_due"] == 0
+    for role in ("accountant", "viewer"):
+        assert client.get("/api/journal/follow-ups", headers=people[role]).status_code == 403
+
+
 @pytest.mark.parametrize("role", ["accountant", "viewer"])
 def test_accountant_and_viewer_have_no_journal_overview_either(client: TestClient, world, role):
     _, _, _, people = world

@@ -22,6 +22,7 @@ export const NAV: NavItem[] = [
   { label: "Catalog", path: "/catalog", enabled: true, section: "Products" },
   { label: "Inventory", path: "/inventory", enabled: true, section: "Products" },
   { label: "Horses", path: "/horses", enabled: true, section: "Equine" },
+  { label: "Follow-ups", path: "/follow-ups", enabled: true, roles: ["owner", "admin", "employee"], section: "Equine" },
   { label: "Settings", path: "/settings", enabled: true, section: "Organization" },
   { label: "Members", path: "/members", enabled: true, roles: ["owner", "admin"], section: "Organization" },
 ];

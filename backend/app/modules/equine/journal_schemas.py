@@ -141,11 +141,13 @@ class JournalSummary(BaseModel):
     version: int
     created_by: uuid.UUID | None
     created_by_name: str | None = None
-    horse_name: str | None = None  # filled in the organization-wide lists (the drafts overview), where the horse is not known from the address
+    horse_name: str | None = None  # filled in the organization-wide lists, where the horse is not known from the address
+    owner_name: str | None = None  # the follow-up list only
 
 
 class DraftOverview(BaseModel):
     drafts: int  # entries not finalized yet that this person can finish
+    follow_ups_due: int  # horses whose follow-up date is today or has passed
 
 
 class JournalRead(BaseModel):

@@ -17,19 +17,20 @@ import uuid
 from datetime import date, datetime, time, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
-from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy import exists, func, or_, select, tuple_
+from sqlalchemy.orm import Session, aliased
 
 from app.api.deps import Pagination, Sorting, pagination, sorted_by, sorting
 from app.core import audit
 from app.core.authz import roles_required
 from app.core.db import get_db
 from app.core.entity_registry import registry
+from app.core.org_time import organization_today
 from app.core.query import commit_and_refresh, contains_pattern, number_matches
 from app.core.tenant import TenantContext
 from app.core.tenant_scope import create_scoped, get_scoped_or_404, reference_error, scoped_select
 from app.core.versioning import ensure_current
-from app.models import OrganizationUser, Role, User
+from app.models import Customer, OrganizationUser, Role, User
 from app.modules.equine.journal_schemas import CorrectionRead, CorrectionWrite, DraftOverview, JournalCreate, JournalRead, JournalSummary, JournalUpdate
 from app.modules.equine.models import DIAGRAM_VERSION, JOURNAL_DRAFT, JOURNAL_FINAL, Horse, HorseJournalCorrection, HorseJournalEntry
 
@@ -300,7 +301,7 @@ def delete_draft(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-# --- the drafts of the whole organization, for the dashboard's to-do list -------------------------------------------------------
+# --- the whole organization: drafts to finish and follow-ups to do, for the dashboard -------------------------------------------
 
 overview = APIRouter(prefix="/api/journal", tags=["horse journal"])
 
@@ -313,10 +314,69 @@ def _my_drafts(ctx: TenantContext):
     return query
 
 
+def _open_follow_ups(ctx: TenantContext):
+    """Entries whose follow-up is still to do: nothing is ticked off, a later visit of the same horse (draft or finalized) replaces it,
+    so there is at most one per horse. Inactive horses are left out. Everyone with the journal sees all of them (they may read every entry)."""
+    later = aliased(HorseJournalEntry)
+    return (
+        scoped_select(HorseJournalEntry, ctx)
+        .join(Horse, (Horse.organization_id == HorseJournalEntry.organization_id) & (Horse.id == HorseJournalEntry.horse_id))
+        .where(
+            Horse.active,
+            HorseJournalEntry.follow_up_on.is_not(None),
+            ~exists().where(
+                later.organization_id == HorseJournalEntry.organization_id,
+                later.horse_id == HorseJournalEntry.horse_id,
+                tuple_(later.visit_at, later.number) > tuple_(HorseJournalEntry.visit_at, HorseJournalEntry.number),
+            ),
+        )
+    )
+
+
+@overview.get("/follow-ups", response_model=list[JournalSummary])
+def list_follow_ups(
+    q: str | None = Query(default=None, max_length=255, description="The text, who did it, the entry number, the horse or its owner contains"),
+    page: Pagination = Depends(pagination),
+    sort: Sorting = Depends(sorting),
+    ctx: TenantContext = Depends(journal_access),
+    db: Session = Depends(get_db),
+) -> list[JournalSummary]:
+    """Every horse waiting for a follow-up, the earliest date first (so what has passed comes on top)."""
+    columns = {
+        "follow_up": HorseJournalEntry.follow_up_on,
+        "horse": func.lower(Horse.name),
+        "owner": func.lower(Customer.name),
+        "visit": HorseJournalEntry.visit_at,
+        "by": func.lower(HorseJournalEntry.practitioner_name),
+    }
+    query = (
+        _open_follow_ups(ctx)
+        .add_columns(Horse.name, Customer.name)
+        .join(Customer, (Customer.organization_id == Horse.organization_id) & (Customer.id == Horse.owner_customer_id))
+    )
+    if q:
+        pattern = contains_pattern(q)
+        query = query.where(or_(_matches(q), Horse.name.ilike(pattern, escape="\\"), Customer.name.ilike(pattern, escape="\\")))
+    ordered = sorted_by(query, sort, columns, (HorseJournalEntry.follow_up_on.asc(), HorseJournalEntry.number.asc()))
+    rows = db.execute(ordered.limit(page.limit).offset(page.offset)).all()
+    names = _names(db, [entry for entry, _, _ in rows])
+    return [
+        JournalSummary(
+            id=e.id, number=e.number, horse_id=e.horse_id, horse_name=horse_name, owner_name=owner_name, visit_at=e.visit_at,
+            practitioner_name=e.practitioner_name, status=e.status, follow_up_on=e.follow_up_on, mark_count=len(e.marks),
+            preview=e.body.strip()[:PREVIEW_LENGTH], version=e.version, created_by=e.created_by, created_by_name=names.get(e.created_by),
+        )
+        for e, horse_name, owner_name in rows
+    ]
+
+
 @overview.get("/summary", response_model=DraftOverview)
 def draft_summary(ctx: TenantContext = Depends(journal_access), db: Session = Depends(get_db)) -> DraftOverview:
-    drafts = db.scalar(select(func.count()).select_from(_my_drafts(ctx).subquery()))
-    return DraftOverview(drafts=drafts or 0)
+    due = _open_follow_ups(ctx).where(HorseJournalEntry.follow_up_on <= organization_today(db, ctx.organization_id))
+    drafts, follow_ups_due = db.execute(
+        select(*(select(func.count()).select_from(query.subquery()).scalar_subquery() for query in (_my_drafts(ctx), due)))
+    ).one()
+    return DraftOverview(drafts=drafts, follow_ups_due=follow_ups_due)
 
 
 @overview.get("/drafts", response_model=list[JournalSummary])
