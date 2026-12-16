@@ -46,6 +46,7 @@ TABLES_IN_DELETE_ORDER = (
     "appointments",
     "transaction_lines",
     "transactions",
+    "horse_journal_follow_ups_done",
     "horse_journal_corrections",
     "horse_journal_entries",
     "horse_notes",

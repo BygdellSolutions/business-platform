@@ -76,7 +76,9 @@ def test_a_follow_up_is_listed_until_a_later_visit_replaces_it(client: TestClien
     assert listed()[0] == ("Kalle", "2026-02-01") and due() == 1
     _draft(client, kalle, owner, visit_at="2026-01-20T10:00:00+00:00", follow_up_on="2026-02-05")  # a new date replaces the old one
     assert listed()[0] == ("Kalle", "2026-02-05") and due() == 1
-    _draft(client, kalle, owner, visit_at="2026-03-01T10:00:00+00:00")  # a visit on or after the date: done
+    _draft(client, kalle, owner, visit_at="2026-02-20T10:00:00+00:00")  # an entry opened and left empty: still to do
+    assert due() == 1
+    _draft(client, kalle, owner, visit_at="2026-03-01T10:00:00+00:00", body="Fine")  # a visit on or after the date: done
     assert listed() == [("Storm", "2099-01-01")] and due() == 0
 
     storm.active = False
@@ -90,6 +92,25 @@ def test_a_follow_up_is_listed_until_a_later_visit_replaces_it(client: TestClien
     assert listed(stranger) == [] and client.get("/api/journal/summary", headers=stranger).json()["follow_ups_due"] == 0
     for role in ("accountant", "viewer"):
         assert client.get("/api/journal/follow-ups", headers=people[role]).status_code == 403
+
+
+def test_a_follow_up_can_be_ticked_off_without_an_entry(client: TestClient, db_session: Session, world):
+    _, kalle, _, people = world
+    owner = people["owner"]
+    entry = _draft(client, kalle, people["employee"], body="Sore", follow_up_on="2099-01-01")  # ahead: can be handled early
+    finalized = client.post(f"/api/horses/{kalle.id}/journal/{entry['id']}/finalize", headers={**owner, "If-Match": f'"{entry["version"]}"'})
+    assert finalized.status_code == 200  # by an owner, of an employee's draft
+    done = f"/api/horses/{kalle.id}/journal/{entry['id']}/follow-up-done"
+
+    stranger = _person(db_session, make_org(db_session, "Other"), Role.OWNER, "Stranger")
+    assert client.post(done, headers=stranger).status_code == 404
+    for role in ("accountant", "viewer"):
+        assert client.post(done, headers=people[role]).status_code == 403
+    assert len(client.get("/api/journal/follow-ups", headers=owner).json()) == 1
+
+    assert client.post(done, headers=people["employee2"]).status_code == 200  # a finalized entry, and not their own
+    assert client.get("/api/journal/follow-ups", headers=owner).json() == []
+    assert client.post(done, headers=owner).status_code == 409
 
 
 @pytest.mark.parametrize("role", ["accountant", "viewer"])

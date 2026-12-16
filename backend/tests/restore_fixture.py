@@ -27,10 +27,10 @@ from datetime import timedelta
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from app.core import clock
+from app.core import clock, mfa
 from app.core.db import SessionLocal
 from app.core.tokens import hash_token, new_token
-from app.models import AuthSession, CustomerType, Role, SecurityEvent, UserSetupToken
+from app.models import AuthSession, CustomerType, Role, SecurityEvent, UserMfa, UserSetupToken
 from app.modules.custom_fields.models import CustomFieldOption
 from app.modules.invoicing.models import InvoicePdf
 from app.main import app
@@ -68,6 +68,8 @@ def build_fixture() -> dict:
         add_member(db, org_b, erin, Role.OWNER)
         add_member(db, org_b, alice, Role.VIEWER)  # one person, two organizations, two roles
         now = clock.utcnow()
+        # Production refuses an owner without a second factor, so the restored session needs one to reach any data.
+        db.add(UserMfa(user_id=alice.id, seed=mfa.new_seed(), enabled_at=now))
         live = make_session(db, alice)
         stale = make_session(db, bob, absolute_days=-1)  # expired
         stale.session.revoked_at, stale.session.revoked_reason = now, "logout"

@@ -4,7 +4,12 @@ All notable changes to `business-platform` will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- The weekly restore drill passes again: its synthetic owner now has the second factor that production requires (backup and restore were not at fault).
+- An owner or admin can finalize a journal draft that someone else last edited (it failed with a server error).
+
 ### Added
+- Follow-ups list: **Write entry** opens a new journal entry for that horse, and **Done** takes a follow-up off the list without one (also before its date). An empty, untouched entry no longer counts as having followed up.
 - Follow-ups page (Equine) and a dashboard count: every horse's journal follow-up date in one list, marked overdue, today, within 7 days or upcoming. A journal entry for a visit on or after the date takes the horse off the list, and a newer follow-up date replaces the old one; inactive horses are left out.
 - "Forgot password?" on the sign-in page: an emailed, single-use link (30 minutes) to choose a new password, with the same answer whether or not the address has an account, limits per address and per source, and a "your password was changed" notice. Needs a running job worker (`deploy/coolify/worker.yml`) to send anything.
 
@@ -13,6 +18,7 @@ All notable changes to `business-platform` will be documented in this file.
 - A set-password link no longer signs in a person who has two-factor authentication: they set the password and then sign in with their code.
 
 ### Changed
+- `MFA_REQUIRED_FOR_ADMINS` can be set on the deployed backend (default: required). Turned off for now on the owner's instance.
 - The platform's default sender address is now `noreply@bygdell.solutions`; support mail (the ticket and its confirmation) is sent from `support@bygdell.solutions`.
 
 ### Changed

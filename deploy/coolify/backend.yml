@@ -14,6 +14,7 @@ services:
       BFF_INTERNAL_SECRET: ${BFF_INTERNAL_SECRET:?set BFF_INTERNAL_SECRET}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?set PUBLIC_ORIGIN}
       CORS_ORIGINS: "[]"
+      MFA_REQUIRED_FOR_ADMINS: ${MFA_REQUIRED_FOR_ADMINS:-true}
       TRUST_CLIENT_IP_HEADER: ${TRUST_CLIENT_IP_HEADER:-false}
 
   # Makes `docker compose up` (and so the Coolify deployment) FAIL unless the backend becomes READY (its image health check is
