@@ -86,8 +86,11 @@ test.describe("a stale tab cannot overwrite a newer edit", () => {
     await a.getByTestId("save-details").click();
     await expect(a.getByTestId("invoice-version")).toHaveText("2");
 
-    await becomeVisible(b);
-    await expect(b.getByTestId("invoice-description")).toHaveText("Newer");
+    // Signalled until it lands: the server-rendered tab shows before it is hydrated and listening (slow CI).
+    await expect(async () => {
+      await becomeVisible(b);
+      await expect(b.getByTestId("invoice-description")).toHaveText("Newer", { timeout: 2000 });
+    }).toPass({ timeout: 20_000 });
     await expect(b.getByTestId("invoice-version")).toHaveText("2");
   });
 });
