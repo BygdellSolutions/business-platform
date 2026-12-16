@@ -77,6 +77,7 @@ export default async function Dashboard({
           { label: "ready to invoice", count: invoicing.ready_to_invoice.count, href: `${base}/invoices/new` },
           { label: "refunds due", count: invoicing.refund_due.count, href: `${base}/invoices?payment=refund_due` },
           { label: "returns to follow up", count: invoicing.returns_follow_up_due, href: `${base}/invoices?returns=follow_up_due` },
+          { label: "horses to follow up", count: journal?.follow_ups_due ?? 0, href: `${base}/follow-ups` },
           { label: "out of stock", count: inventory.out_of_stock, href: `${base}/inventory?state=out_of_stock` },
           { label: "low on stock", count: inventory.low_stock, href: `${base}/inventory?state=low_stock` },
         ]}
@@ -108,6 +109,16 @@ export default async function Dashboard({
               href={`${base}/journal`}
               note={role === "employee" ? "Your entries that are not finalized yet." : "Entries not finalized yet, of every horse."}
               testId="card-draft-journals"
+              tone="attention"
+            />
+          )}
+          {journal !== null && (
+            <SummaryCard
+              title="Follow-ups due"
+              count={journal.follow_ups_due}
+              href={`${base}/follow-ups`}
+              note="Horses whose follow-up date is today or has passed."
+              testId="card-follow-ups"
               tone="attention"
             />
           )}

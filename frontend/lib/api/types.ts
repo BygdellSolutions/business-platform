@@ -2121,16 +2121,18 @@ export interface JournalSummary {
   /** Filled in the organization-wide lists (the drafts overview). */
 
   horse_name?: string | null;
+  owner_name?: string | null;
 
 }
 
 
 
-/** GET /api/journal/summary: the drafts this person can finish (an owner or admin: all; an employee: their own). */
+/** GET /api/journal/summary: the drafts this person can finish (an owner or admin: all; an employee: their own), and follow-ups due. */
 
 export interface DraftOverview {
 
   drafts: number;
+  follow_ups_due: number;
 
 }
 
