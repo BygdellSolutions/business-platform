@@ -34,7 +34,7 @@ from app.modules.invoicing import credits, snapshots
 from app.modules.invoicing import service as invoices
 from app.modules.invoicing.models import CreditNotePdf, Invoice, InvoicePdf, InvoiceStatus
 from app.modules.invoicing.pdf import render
-from app.modules.invoicing.pdf.build import document_from_credit_note, document_from_invoice
+from app.modules.invoicing.pdf.build import document_from_credit_note, document_from_invoice, document_from_reminder
 from app.modules.invoicing.pdf.document import DocumentTooLarge, source_sha256
 from app.modules.invoicing.pdf.filename import safe_filename
 from app.modules.invoicing.pdf.fonts import UnsupportedCharacters
@@ -76,6 +76,27 @@ def _refusal(error: Exception) -> HTTPException:
         )
     assert isinstance(error, DocumentTooLarge)
     return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail={"code": error.code, "message": error.message})
+
+
+def render_reminder_pdf(db: Session, ctx: TenantContext, invoice_id: uuid.UUID, *, sent_on: str, paid_or_credited: str, outstanding: str, fee: str, total: str, new_due_date: str) -> StoredPdf:
+    """A payment reminder's PDF: the issued invoice as stored, with what is owed, the fee and the new date to pay by.
+
+    Rendered for the one email it goes with and not stored as an invoice artifact: the email log keeps the SHA-256 of the exact bytes
+    sent, and the date and fee are in the log too. The invoice's own stored PDF is never touched."""
+    invoice = get_scoped_or_404(db, ctx, Invoice, invoice_id)
+    if invoice.status != InvoiceStatus.ISSUED:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail={"code": "invoice_not_issued", "message": "Only an issued invoice has a PDF. Issue the invoice first."})
+    read = invoices.read_invoice(db, ctx, invoice.id)
+    document = document_from_reminder(
+        read, snapshots.logo_bytes(db, ctx.organization_id, read.issuer_snapshot),
+        sent_on=sent_on, paid_or_credited=paid_or_credited, outstanding=outstanding, fee=fee, total=total, new_due_date=new_due_date,
+    )
+    db.commit()  # no transaction is open while rendering
+    try:
+        content = render.render_pdf(document)
+    except (UnsupportedCharacters, DocumentTooLarge) as error:
+        raise _refusal(error) from error
+    return StoredPdf(content, hashlib.sha256(content).hexdigest(), safe_filename(invoice.number_text, "reminder"))
 
 
 def get_or_create_pdf(db: Session, ctx: TenantContext, invoice_id: uuid.UUID) -> StoredPdf:

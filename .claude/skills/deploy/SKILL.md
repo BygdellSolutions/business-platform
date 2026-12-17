@@ -12,7 +12,9 @@ The Coolify apps build from `main` and hold the owner's temporary production dat
 
 - Minor change (text, styling, one page): the related tests plus typecheck and lint.
 - Feature, migration, auth/permissions/tenant isolation, money or PDF, or the owner asks: the full set, one suite at a time
-  (they share the test database): backend `pytest`; frontend `npm run check`, `npm run test:e2e`, `npm run test:e2e:session`.
+  (they share the test database): backend `pytest` and frontend `npm run check`. The two Playwright suites
+  (`npm run test:e2e`, `npm run test:e2e:session`) are left to CI, which runs them in parallel on clean machines before the merge
+  (owner decision 2026-12-17); run one spec locally only when the change targets it.
 
 A failure stops the release.
 

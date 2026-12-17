@@ -113,7 +113,7 @@ export function EmailInvoicePanel({
             <div className="flex flex-col gap-3" data-testid="reminder-fields">
               <p className="text-sm" data-testid="reminder-owed">
                 Still owed: <strong>{reminder.outstanding} {currency}</strong>
-                {reminder.original_due_date ? ` (was due ${reminder.original_due_date})` : ""}. The same invoice is attached again.
+                {reminder.original_due_date ? ` (was due ${reminder.original_due_date})` : ""}. A reminder PDF with the invoice&apos;s own details is attached.
               </p>
               <label className="flex flex-col gap-1 text-sm font-medium">
                 New date to pay by
@@ -131,7 +131,9 @@ export function EmailInvoicePanel({
           <p className="text-xs text-secondary">
             {receipt
               ? "The receipt is attached as a PDF, after what was paid and how. "
-              : "The invoice is attached as a PDF, after the invoice number, amount, due date and payment details. "}
+              : isReminder
+                ? "A reminder PDF is attached: the invoice again, with what is still owed, the fee and the new date to pay by. "
+                : "The invoice is attached as a PDF, after the invoice number, amount, due date and payment details. "}
             The email comes from your organization&apos;s name and replies go to your organization.
           </p>
           <ErrorSummary messages={general} />

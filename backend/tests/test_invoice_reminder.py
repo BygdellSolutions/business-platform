@@ -1,6 +1,7 @@
 """A payment reminder: the same invoice (its frozen PDF) emailed again with a new date to pay by and the organization's fee, only while something
 is still owed, with the fee never above what the organization set (itself capped at the legal 60)."""
 
+import base64
 from datetime import timedelta
 
 import pytest
@@ -12,6 +13,7 @@ from app.core import rate_limit
 from app.core.org_time import today_in
 from app.modules.invoicing.models import InvoiceEmail
 from tests.invoicing_support import INVOICES, Two
+from tests.pdf_support import pdf_text
 from tests.test_invoice_email import FakeProvider, issued
 
 ORG = "/api/organization"
@@ -72,7 +74,18 @@ def test_a_reminder_is_the_same_invoice_with_the_new_date_and_the_fee(client: Te
             continue
         assert original in body["text"].replace(" ", ""), original  # the original invoice data
     assert str(today_in(None)) in body["text"]  # and the day it was sent
-    assert len(body["attachments"]) == 1  # the original invoice, unchanged
+    [attachment] = body["attachments"]
+    assert attachment["filename"].startswith("reminder-") and attachment["type"] == "application/pdf"
+    sent_pdf = base64.b64decode(attachment["content"])
+    text = " ".join(pdf_text(sent_pdf).split())
+    # A NEW document: the reminder, with the invoice's own data, the fee, the total and the new date
+    assert "Payment reminder" in text or "Påminnelse" in text
+    assert f"{today_in(None)}" in text and tomorrow() in text and invoice["number_text"] in text
+    assert "40.00" in text or "40,00" in text
+    assert invoice["gross_amount"].split(".")[0].replace(" ", "") in text.replace(" ", "")
+    # The invoice's own PDF is untouched: it is still the plain invoice
+    original = client.get(f"{INVOICES}/{invoice['id']}/pdf", headers=two.a).content
+    assert original != sent_pdf and "reminder" not in pdf_text(original).lower() and "påminnelse" not in pdf_text(original).lower()
     row = db_session.scalars(select(InvoiceEmail).where(InvoiceEmail.invoice_id == invoice["id"])).one()
     assert str(row.reminder_due_date) == tomorrow() and str(row.reminder_fee) == "40.00"
 

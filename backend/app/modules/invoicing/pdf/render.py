@@ -62,7 +62,9 @@ from app.modules.invoicing.pdf.labels import decimal_separator, labels
 # 16: a credit note on an invoice in another currency prints the credited VAT in SEK and the invoice's exchange rate (as the invoice does). Everything else prints as in 15.
 # 17: the seller's logo, when the invoice recorded one, at the top of the sender block. Everything else prints as in 16.
 # 18: no Unit column on the line table and no unit in the "to be delivered later" note. Everything else prints as in 17.
-TEMPLATE_VERSION = 18
+# 19: payment reminders ("Påminnelse" / "Payment reminder"): the invoice printed again with what is owed, the fee and the
+#    new date to pay by. Invoices, credit notes and receipts print as in 18.
+TEMPLATE_VERSION = 19
 LOGO_MAX_WIDTH = 60 * mm
 LOGO_MAX_HEIGHT = 22 * mm
 ACCENT = colors.HexColor("#1f4e5f")
@@ -218,7 +220,9 @@ def _build(document: PdfDocument, fonts: font_layer.Registered) -> bytes:
     sep = decimal_separator(document.language)
     credit = document.credit
     receipt = document.receipt
-    title = words["receipt"] if receipt else words["credit_note"] if credit else words["invoice"]
+    reminder = document.reminder
+    title = words["receipt"] if receipt else words["credit_note"] if credit else words["reminder"] if reminder else words["invoice"]
+    due_word = words["pay_by"] if reminder else words["due_date"]  # a reminder's date is the NEW date to pay by
 
     def footer(page: canvas.Canvas, number: int, total: int) -> None:
         # A standard invoice footer: the seller's details in columns under a rule, then the page number.
@@ -238,7 +242,7 @@ def _build(document: PdfDocument, fonts: font_layer.Registered) -> bytes:
             )
             _, height = table.wrap(width, FOOTER_HEIGHT)
             table.drawOn(page, margin, 13 * mm)
-        text = printer.p(words["receipt_page" if receipt else "credit_page" if credit else "page"].format(number=document.number_text, page=number, total=total), "foot")
+        text = printer.p(words["receipt_page" if receipt else "credit_page" if credit else "reminder_page" if reminder else "page"].format(number=document.number_text, page=number, total=total), "foot")
         text.wrap(width, 10 * mm)
         text.drawOn(page, margin, 7 * mm)
 
@@ -268,10 +272,14 @@ def _build(document: PdfDocument, fonts: font_layer.Registered) -> bytes:
             (words["credit_date"], document.invoice_date),
             (words["credits_invoice"], words["invoice_of"].format(number=credit.invoice_number, date=credit.invoice_date)),
         ]
+    elif reminder:
+        details = [(words["reminder_date"], reminder.sent_on), (words["invoice_no"], document.number_text), (words["invoice_date"], document.invoice_date)]
+        if reminder.original_due_date is not None:
+            details.append((words["original_due_date"], reminder.original_due_date))
     else:
         details = [(words["invoice_no"], document.number_text), (words["invoice_date"], document.invoice_date)]
     if document.due_date is not None:
-        details.append((words["due_date"], document.due_date))
+        details.append((due_word, document.due_date))
     if document.delivery_dates:
         details.append((words["delivery_date"], ", ".join(document.delivery_dates)))
     if document.order_numbers:
@@ -298,9 +306,9 @@ def _build(document: PdfDocument, fonts: font_layer.Registered) -> bytes:
 
     # The customer, and beside it what is to be paid and by when (always: the stored total and due date).
     due_label = "amount_paid" if receipt else "amount_credited" if credit else "amount_due"
-    due = [printer.p(words[due_label], "due_label"), printer.p(f"{money(document.gross, sep)} {document.currency}", "due_value")]
+    due = [printer.p(words[due_label], "due_label"), printer.p(f"{money(reminder.total if reminder else document.gross, sep)} {document.currency}", "due_value")]
     if document.due_date is not None:
-        due.append(printer.p(f"{words['due_date']} {document.due_date}", "due_note"))
+        due.append(printer.p(f"{due_word} {document.due_date}", "due_note"))
     if receipt:
         due.append(printer.p(words["paid_by"].format(method=receipt.method, date=receipt.paid_on), "due_note"))
     elif credit:
@@ -326,6 +334,18 @@ def _build(document: PdfDocument, fonts: font_layer.Registered) -> bytes:
     )
     story += [parties, Spacer(1, 7 * mm)]
 
+    if reminder:
+        owed = [(words["invoice_amount"], reminder.invoice_amount), (words["paid_or_credited"], reminder.paid_or_credited), (words["outstanding"], reminder.outstanding)]
+        if trimmed(reminder.fee, sep) != "0":
+            owed.append((words["reminder_fee"], reminder.fee))
+        owed.append((words["amount_to_pay"], reminder.total))
+        summary = Table(
+            [[printer.p(label, "total_label"), printer.p(f"{money(value, sep)} {document.currency}", "total_value")] for label, value in owed],
+            colWidths=[110, _column_width([f"{money(value, sep)} {document.currency}" for _, value in owed], "total_value", 90)],
+            hAlign="RIGHT",
+        )
+        summary.setStyle(TableStyle([("LINEABOVE", (0, -1), (-1, -1), 1.2, ACCENT), ("BACKGROUND", (0, -1), (-1, -1), ACCENT_LIGHT), ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 3)]))
+        story += [printer.p(words["reminder_text"].format(date=reminder.new_due_date), "body"), Spacer(1, 4 * mm), summary, Spacer(1, 6 * mm)]
     if credit:
         story += [printer.p(words["reason"], "label"), printer.p(credit.reason), Spacer(1, 5 * mm)]
     if document.description:
@@ -458,7 +478,7 @@ def _build(document: PdfDocument, fonts: font_layer.Registered) -> bytes:
     payment = document.payment
     rows: list[tuple[str, str]] = [(words["reference"], document.payment_reference or document.number_text)]
     if document.due_date is not None:
-        rows.append((words["due_date"], document.due_date))
+        rows.append((due_word, document.due_date))
     if payment is not None:
         rows += [(words[key], value) for key, value in (("bankgiro", payment.bankgiro), ("plusgiro", payment.plusgiro), ("iban", payment.iban), ("bic", payment.bic)) if value]
         if payment.terms_days is not None:
