@@ -66,6 +66,19 @@ beforeEach(() => {
   router.refresh.mockReset();
 });
 
+describe("the form is split into titled groups", () => {
+  it("has one titled group per subject, with the reminder settings in their own", () => {
+    mount(A, organization());
+    for (const title of ["Organization", "Business profile", "Contact and payment details", "Invoices", "Payment reminders"]) {
+      expect(screen.getByRole("group", { name: title })).toBeInTheDocument();
+    }
+    const reminders = screen.getByRole("group", { name: "Payment reminders" });
+    expect(reminders).toContainElement(screen.getByLabelText(/Payment reminder fee/));
+    expect(reminders).toContainElement(screen.getByLabelText(/days to pay/));
+    expect(screen.getByRole("group", { name: "Invoices" })).toContainElement(screen.getByLabelText(/Payment terms/));
+  });
+});
+
 describe("who sees the form", () => {
   it("gives an owner or admin the editing form", () => {
     mount(A, organization());

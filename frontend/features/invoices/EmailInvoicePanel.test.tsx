@@ -112,7 +112,7 @@ describe("EmailInvoicePanel as a payment reminder", () => {
     expect(screen.getByLabelText(/Reminder fee/)).toHaveValue("20.00");
     await userEvent.clear(screen.getByLabelText(/Reminder fee/));
     await userEvent.type(screen.getByLabelText(/Reminder fee/), "40.00");
-    await userEvent.click(screen.getByRole("button", { name: "Send reminder by email" }));
+    await userEvent.click(screen.getByRole("button", { name: "Send reminder" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];

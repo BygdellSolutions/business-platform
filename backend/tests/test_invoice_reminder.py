@@ -77,14 +77,15 @@ def test_a_reminder_is_the_same_invoice_with_the_new_date_and_the_fee(client: Te
     assert str(row.reminder_due_date) == tomorrow() and str(row.reminder_fee) == "40.00"
 
 
-def test_the_fee_defaults_to_the_organizations_and_cannot_exceed_it(client: TestClient, db_session: Session, monkeypatch):
+def test_the_fee_starts_at_the_organizations_but_may_be_anything_up_to_the_legal_maximum(client: TestClient, db_session: Session, monkeypatch):
     two = Two(db_session)
     client.patch(ORG, json={"reminder_fee": "50"}, headers=two.a)
     invoice = issued(db_session, client, two.a, two.a_org, customer=two.a_customer)
     FakeProvider(monkeypatch)
 
-    assert remind(client, two.a, invoice, reminder_fee="50.01").status_code == 422
+    assert remind(client, two.a, invoice, reminder_fee="60.01").status_code == 422
     assert remind(client, two.a, invoice).json()["reminder_fee"] == "50.00"
+    assert remind(client, two.a, invoice, reminder_fee="60").json()["reminder_fee"] == "60.00"  # above the setting, within the law
     assert remind(client, two.a, invoice, reminder_fee="0").json()["reminder_fee"] == "0.00"  # waived
 
 
