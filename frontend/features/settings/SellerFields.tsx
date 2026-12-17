@@ -66,10 +66,10 @@ export function sellerChanges(state: SellerState, record: Organization): Organiz
   return body;
 }
 
-/** One titled block of the settings form: a clear heading, one line saying what it is for, and a rule above it. */
-export function SettingsGroup({ title, description, first = false, children }: { title: string; description?: string; first?: boolean; children: ReactNode }) {
+/** One titled block of the settings form, in a box of its own: a clear heading and one line saying what it is for. */
+export function SettingsGroup({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (
-    <fieldset className={`flex flex-col gap-4 ${first ? "" : "border-t border-zinc-300 pt-6 dark:border-zinc-700"}`}>
+    <fieldset className="panel flex flex-col gap-4">
       <legend className="float-left w-full pb-1 text-base font-semibold">{title}</legend>
       {description && <p className="text-sm text-secondary">{description}</p>}
       {children}
