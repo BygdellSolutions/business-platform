@@ -162,16 +162,11 @@ export default async function InvoicesPage({
                     <td className="py-1 pr-4" data-testid="invoice-return">
                       {invoice.open_returns === 0 ? (
                         "—"
-                      ) : invoice.return_follow_up_due ? (
-                        // Overdue (red) once the date has passed, "due" (amber) on the day: the same states as the journal's follow-ups.
-                        <span className={`badge ${invoice.return_follow_up_on ? dueState(invoice.return_follow_up_on, organization.today).tone : "tone-warning"}`}>
-                          Follow-up {invoice.return_follow_up_on && dueState(invoice.return_follow_up_on, organization.today).overdue ? "overdue" : "due"}
-                          {invoice.return_follow_up_on ? ` ${formatShortDate(invoice.return_follow_up_on, organization.today)}` : ""}
-                        </span>
                       ) : (
+                        // One layout for every open return; the badge tone carries urgency (red overdue, amber due today, as the journal's follow-ups).
                         <span>
-                          <span className={RETURN_OPEN_CLASS}>Open</span>
-                          {invoice.return_follow_up_on ? ` · follow up ${formatShortDate(invoice.return_follow_up_on)}` : ""}
+                          <span className={invoice.return_follow_up_due && invoice.return_follow_up_on ? `badge ${dueState(invoice.return_follow_up_on, organization.today).tone}` : RETURN_OPEN_CLASS}>Open</span>
+                          {invoice.return_follow_up_on ? ` · follow up ${formatShortDate(invoice.return_follow_up_on, organization.today)}` : ""}
                         </span>
                       )}
                     </td>
