@@ -9,13 +9,12 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Pagination } from "@/components/ui/Pagination";
 import { SortHeader } from "@/components/ui/SortHeader";
 import { CustomerFilter } from "@/features/customers/CustomerFilter";
-import { InvoiceStatusBadge, RETURN_OPEN_CLASS, isOverdue } from "@/features/invoices/InvoiceStatusBadge";
+import { InvoiceStatusBadge, isOverdue } from "@/features/invoices/InvoiceStatusBadge";
+import { ReturnCell } from "@/features/invoices/ReturnCell";
 import type { Customer, InvoiceFilterOptions, InvoiceSummary, Organization } from "@/lib/api/types";
 import { requireCredential } from "@/lib/auth/credential";
-import { formatShortDate } from "@/lib/dates";
 import { backendQuery, listHref, sortHref, pageOf, parseListParams, type ExtraSpec } from "@/lib/list-params";
 import { serverRead, serverReadOrNull } from "@/lib/server-api";
-import { dueState } from "@/lib/status";
 
 const SORTS = ["number", "customer", "invoice_date", "due_date", "status", "returns", "currency", "net", "vat", "gross", "paid", "outstanding", "credited", "refunded"] as const;
 
@@ -164,10 +163,7 @@ export default async function InvoicesPage({
                         "—"
                       ) : (
                         // One layout for every open return; the badge tone carries urgency (red overdue, amber due today, as the journal's follow-ups).
-                        <span>
-                          <span className={invoice.return_follow_up_due && invoice.return_follow_up_on ? `badge ${dueState(invoice.return_follow_up_on, organization.today).tone}` : RETURN_OPEN_CLASS}>Open</span>
-                          {invoice.return_follow_up_on ? ` · follow up ${formatShortDate(invoice.return_follow_up_on, organization.today)}` : ""}
-                        </span>
+                        <ReturnCell invoice={invoice} today={organization.today} />
                       )}
                     </td>
                     <td className="py-1 pr-4" data-testid="invoice-currency">

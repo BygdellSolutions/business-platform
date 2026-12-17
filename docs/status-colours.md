@@ -13,7 +13,7 @@ screen. Tones live in `frontend/app/globals.css` (`tone-*`, `badge`, `tint`, `to
    For a border or ring use the variable: `border-(--danger)`, `ring-(--danger)`.
 5. A yes/no value shown for reading (list column, detail page, history, a custom field) is `<YesNo yes={…} />`: a badge, green for Yes, grey for No, the same look as Active / Inactive. Form inputs (a Yes/No select) and the printed invoice document stay plain text.
 6. A row or card shows ONE box: its state (Open, Requested, Draft …). A follow-up or due date is plain text after it (`Open · follow up 16 Oct`).
-   Urgency is the tone: on the state box when its own tone is free (invoice list, Return column), otherwise on the date text (`tone-… tone-text`) with "(overdue)" / "(due)".
+   Urgency is the tone: on the state box when its own tone is free (invoice list, Return column: the box itself says Overdue, Due or Open), otherwise on the date text (`tone-… tone-text`) with "(overdue)" / "(due)".
    Never add a second box such as "Follow-up overdue 16 Oct" or "Open [overdue]". A list of due items (the Follow-ups page) gets its own Status column holding the `dueState` badge; the date column stays a plain date.
 7. The same state has the same tone everywhere it appears (list, detail page, dashboard). A new state goes into the table below in the same change.
 
@@ -43,7 +43,7 @@ screen. Tones live in `frontend/app/globals.css` (`tone-*`, `badge`, `tint`, `to
 | Invoice | Sent | teal |
 | Invoice | Return open | orange |
 | Invoice | Overdue (due date passed, still owing) | danger |
-| Invoice list, Return column | Open, follow-up date passed / today / later | danger / warning / orange (the "Open" box; date is plain text) |
+| Invoice list, Return column | Overdue (date passed) / Due (today) / Open (later) | danger / warning / orange (the box says which; date is plain text) |
 | Invoice list / payments | Refund due | warning |
 | Return case | Requested, Goods received / Approved / Credited / Rejected | warning / info / success / neutral |
 | Return case | follow-up overdue / due | danger / warning (`dueState`) |
