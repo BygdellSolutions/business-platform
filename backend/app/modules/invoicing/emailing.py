@@ -21,7 +21,7 @@ import uuid
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -39,8 +39,10 @@ from app.core.org_time import organization_today
 from app.modules.invoicing import ocr, payments
 from app.modules.invoicing.credits import credited_amounts
 from app.modules.invoicing import sent as sent_mod
-from app.modules.invoicing.models import Invoice, InvoiceEmail, InvoiceStatus
+from app.modules.invoicing.models import Invoice, InvoiceEmail, InvoiceReminderPdf, InvoiceStatus
+from app.modules.invoicing.pdf import render
 from app.modules.invoicing.pdf import service as pdf_service
+from app.modules.invoicing.pdf.filename import content_disposition, safe_filename
 from app.schemas.money import MoneyIn, MoneyOut
 from app.schemas.organization import MAX_REMINDER_FEE
 
@@ -94,6 +96,7 @@ class InvoiceEmailRead(BaseModel):
     sent_by_name: str | None = None
     reminder_due_date: date | None = None
     reminder_fee: MoneyOut | None = None
+    has_pdf: bool = False  # a reminder's own PDF is kept and can be downloaded
 
 
 def sender_local_part(organization_name: str) -> str:
@@ -237,7 +240,9 @@ def _sent_by(db: Session, rows: list[InvoiceEmail]) -> list[InvoiceEmailRead]:
     people = {row.created_by for row in rows}
     people.discard(None)
     names = dict(db.execute(select(User.id, User.name).where(User.id.in_(people))).all()) if people else {}
-    return [InvoiceEmailRead.model_validate(row).model_copy(update={"sent_by_name": names.get(row.created_by)}) for row in rows]
+    ids = [row.id for row in rows]
+    with_pdf = set(db.scalars(select(InvoiceReminderPdf.invoice_email_id).where(InvoiceReminderPdf.invoice_email_id.in_(ids)))) if ids else set()
+    return [InvoiceEmailRead.model_validate(row).model_copy(update={"sent_by_name": names.get(row.created_by), "has_pdf": row.id in with_pdf}) for row in rows]
 
 
 def _issued_invoice(db: Session, ctx: TenantContext, invoice_id: uuid.UUID) -> Invoice:
@@ -253,6 +258,33 @@ def list_invoice_emails(invoice_id: uuid.UUID, ctx: TenantContext = Depends(get_
     get_scoped_or_404(db, ctx, Invoice, invoice_id)
     rows = list(db.scalars(scoped_select(InvoiceEmail, ctx).where(InvoiceEmail.invoice_id == invoice_id).order_by(InvoiceEmail.created_at.desc(), InvoiceEmail.id).limit(100)))
     return _sent_by(db, rows)
+
+
+@router.get(
+    "/{invoice_id}/emails/{email_id}/pdf",
+    response_class=Response,
+    dependencies=[Depends(rate_limit.heavy)],
+    responses={200: {"content": {"application/pdf": {}}, "description": "The PDF that went with a payment reminder email"}},
+)
+def download_reminder_pdf(invoice_id: uuid.UUID, email_id: uuid.UUID, ctx: TenantContext = Depends(get_tenant_context), db: Session = Depends(get_db)) -> Response:
+    """The reminder PDF exactly as it was sent. Another organization's invoice or email, an email that was no reminder, or a random id: all one 404."""
+    invoice = get_scoped_or_404(db, ctx, Invoice, invoice_id)
+    stored = db.scalar(
+        scoped_select(InvoiceReminderPdf, ctx).where(InvoiceReminderPdf.invoice_id == invoice.id, InvoiceReminderPdf.invoice_email_id == email_id)
+    )
+    if stored is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+    return Response(
+        content=stored.content,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": content_disposition(safe_filename(invoice.number_text, "reminder")),
+            "Content-Length": str(len(stored.content)),
+            "ETag": f'"{stored.sha256}"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+        },
+    )
 
 
 @router.get("/{invoice_id}/email-draft", response_model=InvoiceEmailDraft)
@@ -382,6 +414,20 @@ def email_invoice(
         error=None if outcome.ok else outcome.code,
     )
     audit.stamp(row, ctx, created=True)
+    if reminder:  # keep exactly what was sent, so it can be downloaded again
+        create_scoped(
+            db,
+            ctx,
+            InvoiceReminderPdf,
+            invoice_id=invoice.id,
+            invoice_email_id=row.id,
+            content=stored.content,
+            byte_size=len(stored.content),
+            sha256=stored.sha256,
+            renderer=render.renderer_identity(),
+            template_version=render.TEMPLATE_VERSION,
+            source_sha256=stored.source_sha256,
+        )
     audit.record(
         db,
         ctx,

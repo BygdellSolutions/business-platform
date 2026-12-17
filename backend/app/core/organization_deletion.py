@@ -28,6 +28,7 @@ TABLES_IN_DELETE_ORDER = (
     "credit_note_vat_rows",
     "credit_note_lines",
     "credit_notes",
+    "invoice_reminder_pdfs",
     "invoice_emails",
     "receipt_emails",
     "invoice_payments",

@@ -47,6 +47,7 @@ COLUMNS_LEFT_OUT = {
     "organization_invitations": ("token_hash",),  # a hash of a credential
     "invoice_pdfs": ("content",),  # the bytes are in the archive as files
     "credit_note_pdfs": ("content",),
+    "invoice_reminder_pdfs": ("content",),
     "horse_documents": ("content",),  # the bytes are in the archive as files
 }
 EXPORTED_TABLES = tuple(table for table in reversed(TABLES_IN_DELETE_ORDER) if table not in LEFT_OUT)
@@ -176,7 +177,7 @@ def stream_export(*, organization_id: uuid.UUID, organization_name: str, now: da
         )
         yield from write("members.jsonl", lines("members", (row for (row,) in members)))
 
-        for folder, table, parent, key in (("invoices", "invoice_pdfs", "invoices", "invoice_id"), ("credit-notes", "credit_note_pdfs", "credit_notes", "credit_note_id")):
+        for folder, table, parent, key in (("invoices", "invoice_pdfs", "invoices", "invoice_id"), ("credit-notes", "credit_note_pdfs", "credit_notes", "credit_note_id"), ("reminders", "invoice_reminder_pdfs", "invoices", "invoice_id")):
             counts[f"{folder}/pdf"] = 0
             label = "COALESCE(p.number_text, p.number::text)" if parent == "invoices" else "p.number::text"
             documents = db.execute(

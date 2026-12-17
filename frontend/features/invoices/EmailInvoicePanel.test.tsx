@@ -97,6 +97,19 @@ describe("EmailInvoicePanel", () => {
   });
 });
 
+describe("EmailInvoicePanel: the PDF of a sent reminder", () => {
+  it("offers a download for a reminder that went out, and none for an ordinary email or a failed one", () => {
+    const emails = [
+      log({ id: "r1", reminder_due_date: "2026-12-31", reminder_fee: "0.00", has_pdf: true }),
+      log({ id: "p1" }),
+      log({ id: "r2", reminder_due_date: "2026-12-31", has_pdf: true, status: "failed", error: "unavailable" }),
+    ];
+    render(<EmailInvoicePanel invoiceId="inv1" draft={draft()} canSend emails={emails} timeZone={null} bare />);
+    expect(screen.getAllByRole("button", { name: "Download PDF" })).toHaveLength(1);
+    expect(screen.getAllByTestId("invoice-email")[0]).toHaveTextContent("Reminder");
+  });
+});
+
 describe("EmailInvoicePanel as a payment reminder", () => {
   const reminder = { ...draft({ subject: "Påminnelse för faktura 1001" }), due_date: "2026-12-31", fee: "20.00", max_fee: "60.00", outstanding: "1062.50", original_due_date: "2026-12-01" };
 

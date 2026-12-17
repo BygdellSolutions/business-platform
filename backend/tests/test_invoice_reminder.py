@@ -90,6 +90,42 @@ def test_a_reminder_is_the_same_invoice_with_the_new_date_and_the_fee(client: Te
     assert str(row.reminder_due_date) == tomorrow() and str(row.reminder_fee) == "40.00"
 
 
+def test_every_reminder_pdf_is_kept_and_downloads_as_sent_while_others_cannot_read_it(client: TestClient, db_session: Session, monkeypatch):
+    two = Two(db_session)
+    invoice = issued(db_session, client, two.a, two.a_org, customer=two.a_customer)
+    provider = FakeProvider(monkeypatch)
+
+    sent = remind(client, two.a, invoice, reminder_fee="0").json()
+    plain = client.post(f"{INVOICES}/{invoice['id']}/email", json={"to": "kund@example.test"}, headers=two.a).json()
+    listed = {row["id"]: row for row in client.get(f"{INVOICES}/{invoice['id']}/emails", headers=two.a).json()}
+    assert listed[sent["id"]]["has_pdf"] is True and listed[plain["id"]]["has_pdf"] is False
+
+    download = client.get(f"{INVOICES}/{invoice['id']}/emails/{sent['id']}/pdf", headers=two.a)
+    assert download.status_code == 200 and download.headers["content-type"] == "application/pdf"
+    assert 'filename="reminder-' in download.headers["content-disposition"]
+    assert download.content == base64.b64decode(provider.sent[0][2]["attachments"][0]["content"])  # exactly what was sent
+    assert "Payment reminder" in pdf_text(download.content) or "Påminnelse" in pdf_text(download.content)
+
+    # An ordinary invoice email has no reminder PDF; another organization and a random id see the same 404.
+    assert client.get(f"{INVOICES}/{invoice['id']}/emails/{plain['id']}/pdf", headers=two.a).status_code == 404
+    assert client.get(f"{INVOICES}/{invoice['id']}/emails/{sent['id']}/pdf", headers=two.b).status_code == 404
+    assert client.get(f"{INVOICES}/{invoice['id']}/emails/00000000-0000-4000-8000-000000000000/pdf", headers=two.a).status_code == 404
+
+
+def test_a_stored_reminder_pdf_can_never_be_changed_or_deleted(client: TestClient, db_session: Session, monkeypatch):
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    two = Two(db_session)
+    invoice = issued(db_session, client, two.a, two.a_org, customer=two.a_customer)
+    FakeProvider(monkeypatch)
+    assert remind(client, two.a, invoice).status_code == 201
+    assert db_session.execute(text("SELECT count(*) FROM invoice_reminder_pdfs")).scalar() == 1
+    for statement in ("UPDATE invoice_reminder_pdfs SET renderer = 'x'", "DELETE FROM invoice_reminder_pdfs"):
+        with pytest.raises(DBAPIError, match="never changed or deleted"), db_session.begin_nested():
+            db_session.execute(text(statement))
+
+
 def test_the_fee_starts_at_the_organizations_but_may_be_anything_up_to_the_legal_maximum(client: TestClient, db_session: Session, monkeypatch):
     two = Two(db_session)
     client.patch(ORG, json={"reminder_fee": "50"}, headers=two.a)
