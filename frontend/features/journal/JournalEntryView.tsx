@@ -59,11 +59,13 @@ export function JournalEntryView({ entry, timeZone }: { entry: JournalEntry; tim
         )}
         {entry.status === "final" ? (
           <p data-testid="entry-final" className="text-zinc-600 dark:text-zinc-400">
-            Finalized {entry.finalized_at ? formatDay(entry.finalized_at, timeZone) : ""} by {entry.finalized_by_name ?? "someone no longer recorded"}. It can no longer be changed.
+            <span className="badge tone-success mr-2">Finalized</span>
+            {entry.finalized_at ? formatDay(entry.finalized_at, timeZone) : ""} by {entry.finalized_by_name ?? "someone no longer recorded"}. It can no longer be changed.
           </p>
         ) : (
           <p data-testid="entry-draft" className="text-zinc-600 dark:text-zinc-400">
-            A draft: not finalized yet.
+            <span className="badge tone-warning mr-2">Draft</span>
+            Not finalized yet.
           </p>
         )}
       </div>

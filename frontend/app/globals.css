@@ -187,6 +187,11 @@ body {
   --tone-text: var(--neutral-text);
 }
 
+/* Plain text in a tone's readable colour: "tone-danger tone-text". For a status written inline, not a badge. */
+@utility tone-text {
+  color: var(--tone-text, var(--neutral-text));
+}
+
 /* A surface tinted by its tone (a notice, an attention card). */
 @utility tint {
   background-color: color-mix(in srgb, var(--tone, var(--neutral)) 12%, transparent);

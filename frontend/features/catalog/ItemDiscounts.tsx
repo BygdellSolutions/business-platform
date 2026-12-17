@@ -106,7 +106,7 @@ export function ItemDiscounts({ itemId, discounts, canManage, bare = false }: { 
           <label className="flex flex-col gap-1 text-sm font-medium">
             From
             <input type="date" name="starts_on" value={startsOn} onChange={(event) => setStartsOn(event.target.value)} className={DATE} />
-            {problems.byField.starts_on && <span className="text-sm font-normal text-red-700 dark:text-red-300" data-testid="error-starts_on">{problems.byField.starts_on.join(" ")}</span>}
+            {problems.byField.starts_on && <span className="text-sm font-normal tone-danger tone-text" data-testid="error-starts_on">{problems.byField.starts_on.join(" ")}</span>}
           </label>
           <label className="flex flex-col gap-1 text-sm font-medium">
             To (leave empty for no end)

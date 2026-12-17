@@ -65,7 +65,7 @@ test("services are chosen on a booking, and a draft order with a line for each s
   await page.getByTestId("create-order").click();
   await expect(page.getByTestId("order-notice")).toContainText("Draft order");
   await expect(page.getByTestId("appointment-order-link")).toContainText("Order 1001");
-  await expect(page.getByTestId("appointment-order-status")).toHaveText("draft");
+  await expect(page.getByTestId("appointment-order-status")).toHaveText("Draft");
   await expect(page.getByTestId("create-order")).toHaveCount(0); // one order per appointment
 
   const [appointment] = await (await context.request.get(bffUrl(world.orgId, "/appointments?from=2030-10-21T00:00:00Z&to=2030-10-28T00:00:00Z"))).json();
@@ -121,7 +121,7 @@ test("the button says why it cannot make an order, and a completed or deleted or
   const order = await (await context.request.get(bffUrl(world.orgId, `/transactions/${made.order_id}`))).json();
   expect((await context.request.post(bffUrl(world.orgId, `/transactions/${made.order_id}/complete`), { headers: ifMatch(order.version) })).status()).toBe(200);
   await page.goto(`/o/${world.orgId}/calendar/${full.id}`);
-  await expect(page.getByTestId("appointment-order-status")).toHaveText("completed");
+  await expect(page.getByTestId("appointment-order-status")).toHaveText("Completed");
   await expect(page.getByTestId("update-order")).toBeDisabled();
   await expect(page.getByTestId("appointment-order")).toContainText("no longer a draft");
 
@@ -144,7 +144,8 @@ test("a viewer sees the services and the order but has no buttons", async ({ pag
 
   await page.goto(`/o/${world.orgId}/calendar/${booked.id}`);
   await expect(page.getByTestId("appointment-summary")).toContainText("Massage");
-  await expect(page.getByTestId("appointment-summary")).toContainText("Order 1001 (draft)");
+  await expect(page.getByTestId("appointment-summary")).toContainText("Order 1001");
+  await expect(page.getByTestId("appointment-summary")).toContainText("Draft");
   await expect(page.getByTestId("create-order")).toHaveCount(0);
   await expect(page.getByTestId("update-order")).toHaveCount(0);
 });

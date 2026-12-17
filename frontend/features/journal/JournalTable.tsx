@@ -73,7 +73,7 @@ export function JournalTable({
               </td>
               <td className="py-1 pr-4">{entry.practitioner_name}</td>
               <td className="py-1 pr-4" data-testid="entry-status">
-                {entry.status === "draft" ? "Draft" : "Finalized"}
+                {entry.status === "draft" ? <span className="badge tone-warning">Draft</span> : <span className="badge tone-success">Finalized</span>}
               </td>
               <td className="py-1 pr-4 text-right">{entry.mark_count}</td>
               <td className="py-1 text-zinc-700 dark:text-zinc-300">{entry.preview}</td>

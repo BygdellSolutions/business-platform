@@ -197,7 +197,7 @@ export function InvitationsAdmin({ invitations, actorRole }: { invitations: Invi
                     <span className="block text-xs text-zinc-500">{new Date(invitation.created_at).toLocaleDateString("sv-SE")}</span>
                   </td>
                   <td className="py-2 pr-4" data-testid="invitation-state">
-                    {invitation.state === "expired" ? "Expired" : new Date(invitation.expires_at).toLocaleDateString("sv-SE")}
+                    {invitation.state === "expired" ? <span className="badge tone-danger">Expired</span> : new Date(invitation.expires_at).toLocaleDateString("sv-SE")}
                   </td>
                   <td className="flex flex-wrap gap-2 py-2">
                     {canManageInvitation(actorRole, invitation.role) && (

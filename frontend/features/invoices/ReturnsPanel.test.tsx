@@ -62,7 +62,7 @@ describe("ReturnsPanel", () => {
 
   it("marks a due follow-up, and approving opens the credit form for the case", async () => {
     show(issued({ returns: [CASE], open_returns: 1 }));
-    expect(screen.getByTestId("return-follow-up").textContent).toContain("(due)");
+    expect(screen.getByTestId("return-follow-up").textContent).toContain("overdue");
     await userEvent.click(screen.getByTestId("return-approve"));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith(`?credit_return=${CASE.id}#credit-notes`));
     expect(calls()[0]).toMatchObject({ method: "POST", path: `/invoices/${INVOICE_ID}/returns/${CASE.id}/approve` });

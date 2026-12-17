@@ -2,7 +2,7 @@ import { DecimalText } from "@/components/ui/DecimalText";
 import { DiscountSteps } from "@/components/ui/DiscountSteps";
 import { ServiceSummary } from "@/components/ui/ServiceSummary";
 import { FieldSnapshots } from "@/components/snapshots/FieldSnapshots";
-import { InvoiceStatusBadge } from "@/features/invoices/InvoiceStatusBadge";
+import { InvoiceStatusBadge, isOverdue } from "@/features/invoices/InvoiceStatusBadge";
 import type { Invoice, PartySnapshot } from "@/lib/api/types";
 import { formatDay } from "@/lib/timestamps";
 
@@ -14,7 +14,7 @@ import { formatDay } from "@/lib/timestamps";
  * It mentions no live record at all. Which orders the invoice is for, with links to them, is said ONCE, on the page above the
  * document ("This invoice is for"); the document itself only shows what the invoice recorded of each order, its custom fields.
  */
-export function InvoiceDocument({ invoice, timeZone = null }: { invoice: Invoice; timeZone?: string | null }) {
+export function InvoiceDocument({ invoice, timeZone = null, today = null }: { invoice: Invoice; timeZone?: string | null; today?: string | null }) {
   // The number is said once, in the heading (it used to be said again in a box beside it).
   const heading = invoice.number_text !== null ? <>Invoice <span data-testid="invoice-number">{invoice.number_text}</span></> : "Draft invoice (no number yet)";
   return (
@@ -23,7 +23,7 @@ export function InvoiceDocument({ invoice, timeZone = null }: { invoice: Invoice
         <h2 data-testid="invoice-heading" className="text-xl font-semibold">
           {heading}
         </h2>
-        <InvoiceStatusBadge status={invoice.status} paymentStatus={invoice.payment_status} creditStatus={invoice.credit_status} openReturns={invoice.open_returns} emailed={invoice.emailed} />
+        <InvoiceStatusBadge status={invoice.status} paymentStatus={invoice.payment_status} creditStatus={invoice.credit_status} openReturns={invoice.open_returns} emailed={invoice.emailed} overdue={today !== null && isOverdue(invoice, today)} />
         <span data-testid="invoice-currency" className="text-sm text-zinc-600 dark:text-zinc-400">
           {invoice.currency}
         </span>

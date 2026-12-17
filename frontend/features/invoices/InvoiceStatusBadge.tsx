@@ -1,4 +1,11 @@
 import type { Invoice, InvoiceStatus } from "@/lib/api/types";
+import { TONE } from "@/lib/status";
+
+/** An issued invoice still owing money whose due date has passed (the backend's "overdue" payment filter). `today` is the organization's day. */
+export function isOverdue(invoice: Pick<Invoice, "status" | "due_date" | "payment_status" | "credit_status">, today: string): boolean {
+  // The server's payment state is already after credit notes; no amounts are compared here.
+  return invoice.status === "issued" && invoice.due_date !== null && invoice.due_date < today && invoice.payment_status !== "paid" && invoice.credit_status !== "credited";
+}
 
 /** An open return case: one look wherever it is shown (the invoice's badges, the invoice list's Return column). */
 export const RETURN_OPEN_CLASS = "badge tone-orange";
@@ -30,12 +37,14 @@ export function InvoiceStatusBadge({
   creditStatus = null,
   openReturns = 0,
   emailed = false,
+  overdue = false,
 }: {
   status: InvoiceStatus;
   paymentStatus?: Invoice["payment_status"];
   creditStatus?: Invoice["credit_status"];
   openReturns?: number;
   emailed?: boolean;
+  overdue?: boolean;
 }) {
   const look = status === "draft" ? DRAFT : creditStatus === "credited" ? CREDITED : paymentStatus ? PAYMENT[paymentStatus] : ISSUED;
   return (
@@ -49,6 +58,11 @@ export function InvoiceStatusBadge({
       >
         {look.label}
       </span>
+      {overdue && (
+        <span data-testid="invoice-overdue" className={`badge ${TONE.danger}`}>
+          Overdue
+        </span>
+      )}
       {status === "issued" && emailed && paymentStatus !== "paid" && creditStatus !== "credited" && (
         <span data-testid="invoice-sent" className={`badge ${SENT.className} gap-1`}>
           <svg aria-hidden="true" viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">

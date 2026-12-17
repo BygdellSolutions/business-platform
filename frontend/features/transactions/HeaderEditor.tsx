@@ -157,10 +157,10 @@ function HeaderForm({ onClose }: { onClose: () => void }) {
           value={date}
           onChange={(event) => setDate(event.target.value)}
           aria-invalid={!!errorsFor("transaction_date")}
-          className="rounded border border-zinc-400 px-2 py-1 font-normal dark:bg-zinc-900 aria-[invalid=true]:border-red-600"
+          className="rounded border border-zinc-400 px-2 py-1 font-normal dark:bg-zinc-900 aria-[invalid=true]:border-(--danger)"
         />
         {errorsFor("transaction_date") && (
-          <span data-testid="error-transaction_date" className="text-sm font-normal text-red-700 dark:text-red-300">
+          <span data-testid="error-transaction_date" className="text-sm font-normal tone-danger tone-text">
             {errorsFor("transaction_date")!.join(" ")}
           </span>
         )}

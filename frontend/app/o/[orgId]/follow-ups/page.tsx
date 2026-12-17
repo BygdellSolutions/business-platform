@@ -4,7 +4,7 @@ import { SECONDARY_LINK } from "@/components/ui/Button";
 import { ListFilters } from "@/components/ui/ListFilters";
 import { Pagination } from "@/components/ui/Pagination";
 import { SortHeader } from "@/components/ui/SortHeader";
-import { followUpState } from "@/features/journal/follow-up";
+import { dueState } from "@/lib/status";
 import { FollowUpDone } from "@/features/journal/FollowUpDone";
 import { NewJournalEntry } from "@/features/journal/NewJournalEntry";
 import { readActiveRole } from "@/lib/active-role";
@@ -74,7 +74,7 @@ export default async function FollowUpsPage({
               </thead>
               <tbody>
                 {rows.map((entry) => {
-                  const state = followUpState(entry.follow_up_on!, organization.today);
+                  const state = dueState(entry.follow_up_on!, organization.today);
                   return (
                     <tr key={entry.id} data-testid="follow-up-row" className="border-b border-zinc-200 align-top dark:border-zinc-800">
                       <td className="py-1 pr-4 whitespace-nowrap">

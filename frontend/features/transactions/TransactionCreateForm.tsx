@@ -70,10 +70,10 @@ export function TransactionCreateForm({ today }: { today: string }) {
           value={date}
           onChange={(event) => setTypedDate(event.target.value)}
           aria-invalid={!!dateError}
-          className="rounded border border-zinc-400 px-2 py-1 font-normal dark:bg-zinc-900 aria-[invalid=true]:border-red-600"
+          className="rounded border border-zinc-400 px-2 py-1 font-normal dark:bg-zinc-900 aria-[invalid=true]:border-(--danger)"
         />
         {dateError && (
-          <span data-testid="error-transaction_date" className="text-sm font-normal text-red-700 dark:text-red-300">
+          <span data-testid="error-transaction_date" className="text-sm font-normal tone-danger tone-text">
             {dateError.join(" ")}
           </span>
         )}

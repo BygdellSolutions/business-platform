@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { InvoiceStatusBadge } from "@/features/invoices/InvoiceStatusBadge";
+import { InvoiceStatusBadge, isOverdue } from "@/features/invoices/InvoiceStatusBadge";
 
 describe("the Sent badge", () => {
   it("shows next to Unpaid and Partially paid once the invoice was emailed", () => {
@@ -50,5 +50,23 @@ describe("the Sent badge has a look of its own", () => {
     expect(css).toMatch(/@utility tone-teal\s*\{/);
     expect(css).toMatch(/--teal-text:/g);
     expect((css.match(/--teal-text:/g) ?? []).length).toBe(2); // one for light, one for dark
+  });
+});
+
+describe("the Overdue badge", () => {
+  const owing = { status: "issued", due_date: "2026-12-10", payment_status: "unpaid", credit_status: null } as const;
+  it("is on an issued invoice that still owes money after its due date, in red", () => {
+    expect(isOverdue(owing, "2026-12-11")).toBe(true);
+    render(<InvoiceStatusBadge status="issued" paymentStatus="unpaid" overdue />);
+    expect(screen.getByTestId("invoice-overdue")).toHaveClass("tone-danger");
+  });
+  it("is not there on the due date itself, once paid or credited, for a draft or without a due date", () => {
+    expect(isOverdue(owing, "2026-12-10")).toBe(false);
+    expect(isOverdue({ ...owing, payment_status: "paid" }, "2026-12-11")).toBe(false);
+    expect(isOverdue({ ...owing, credit_status: "credited" }, "2026-12-11")).toBe(false);
+    expect(isOverdue({ ...owing, status: "draft" }, "2026-12-11")).toBe(false);
+    expect(isOverdue({ ...owing, due_date: null }, "2026-12-11")).toBe(false);
+    render(<InvoiceStatusBadge status="issued" paymentStatus="unpaid" />);
+    expect(screen.queryByTestId("invoice-overdue")).toBeNull();
   });
 });

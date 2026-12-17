@@ -7,13 +7,14 @@ import { useOrgId } from "@/components/shell/org-context";
 import { Button } from "@/components/ui/Button";
 import { ErrorSummary } from "@/components/ui/ErrorSummary";
 import { TextAreaField } from "@/components/ui/Field";
-import { RETURN_STATES } from "@/features/invoices/payment-labels";
+import { RETURN_STATES, RETURN_TONES } from "@/features/invoices/payment-labels";
 import { apiFetch } from "@/lib/api/client";
 import type { Invoice, InvoiceReturn } from "@/lib/api/types";
 import { addDays } from "@/lib/dates";
 import { trimQuantity } from "@/lib/decimal";
 import { problemsFrom, useMutation } from "@/lib/forms";
 import { formatDay } from "@/lib/timestamps";
+import { dueState } from "@/lib/status";
 
 const DATE = "rounded border border-zinc-400 px-2 py-1 font-normal dark:bg-zinc-900";
 const CELL = "rounded border border-zinc-400 px-2 py-1 text-right dark:bg-zinc-900";
@@ -159,6 +160,7 @@ function ReturnCase({ invoice, item, canHandle, timeZone, today, onCredit }: { i
   const [showLog, setShowLog] = useState(false);
   const problems = problemsFrom(error, []);
   const isOpen = OPEN.includes(item.state);
+  const state = dueState(item.follow_up_on, today);
   const due = isOpen && item.follow_up_on <= today; // ISO dates compare as text
   const base = `/invoices/${invoice.id}/returns/${item.id}`;
   const stockable = new Set(invoice.lines.filter((line) => line.stock_returnable !== null && !ZERO.test(line.stock_returnable)).map((line) => line.id));
@@ -182,14 +184,14 @@ function ReturnCase({ invoice, item, canHandle, timeZone, today, onCredit }: { i
   return (
     <article data-testid="return-case" data-state={item.state} className="flex flex-col gap-2 rounded border border-zinc-300 p-3 text-sm dark:border-zinc-700">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-semibold" data-testid="return-state">
+        <span className={`badge ${RETURN_TONES[item.state]}`} data-testid="return-state">
           {RETURN_STATES[item.state]}
         </span>
         <span>· {item.reason}</span>
         {isOpen && (
-          <span className={due ? "font-semibold text-orange-700 dark:text-orange-300" : "text-zinc-500"} data-testid="return-follow-up">
+          <span className="inline-flex items-center gap-2" data-testid="return-follow-up">
             · follow up {item.follow_up_on}
-            {due && " (due)"}
+            {due && <span className={`badge ${state.tone}`}>{state.overdue ? "overdue" : "due"}</span>}
           </span>
         )}
       </div>

@@ -9,8 +9,8 @@ const PAID = { label: "Paid", className: "tone-success" };
 /** A completed order (not paid at the counter) read by where its invoicing stands (owner, 2026-10-11). */
 const INVOICING: Record<InvoiceStateOfOrder["state"], { label: string; className: string }> = {
   none: { label: "Not invoiced", className: "tone-orange" },
-  waiting: { label: "Waiting for delivery", className: "tone-neutral" },
-  draft: { label: "Invoice draft", className: "tone-info" },
+  waiting: { label: "Waiting for delivery", className: "tone-primary" },
+  draft: { label: "Invoice draft", className: "tone-warning" },
   partly: { label: "Partly invoiced", className: "tone-purple" },
   invoiced: { label: "Invoiced", className: "tone-primary" },
 };

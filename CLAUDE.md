@@ -582,6 +582,8 @@ Avoid:
 
 Comments should explain **why**, not restate obvious code.
 
+**Status colours:** every status, badge, notice or due/overdue date uses the tones in `frontend/lib/status.ts` and the table in `docs/status-colours.md` (dates through `dueState`). Never write a raw colour class; a test enforces it. Add any new state to that table.
+
 ---
 
 # Project documentation workflow

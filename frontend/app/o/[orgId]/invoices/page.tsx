@@ -9,12 +9,13 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Pagination } from "@/components/ui/Pagination";
 import { SortHeader } from "@/components/ui/SortHeader";
 import { CustomerFilter } from "@/features/customers/CustomerFilter";
-import { InvoiceStatusBadge, RETURN_OPEN_CLASS } from "@/features/invoices/InvoiceStatusBadge";
-import type { Customer, InvoiceFilterOptions, InvoiceSummary } from "@/lib/api/types";
+import { InvoiceStatusBadge, RETURN_OPEN_CLASS, isOverdue } from "@/features/invoices/InvoiceStatusBadge";
+import type { Customer, InvoiceFilterOptions, InvoiceSummary, Organization } from "@/lib/api/types";
 import { requireCredential } from "@/lib/auth/credential";
 import { formatShortDate } from "@/lib/dates";
 import { backendQuery, listHref, sortHref, pageOf, parseListParams, type ExtraSpec } from "@/lib/list-params";
 import { serverRead, serverReadOrNull } from "@/lib/server-api";
+import { dueState } from "@/lib/status";
 
 const SORTS = ["number", "customer", "invoice_date", "due_date", "status", "returns", "currency", "net", "vat", "gross", "paid", "outstanding", "credited", "refunded"] as const;
 
@@ -65,9 +66,10 @@ export default async function InvoicesPage({
   const customerId = list.refs.customer_id;
   await requireCredential(`/o/${orgId}`);
 
-  const [rows, filterCustomer] = await Promise.all([
+  const [rows, filterCustomer, organization] = await Promise.all([
     serverRead<InvoiceSummary[]>(orgId, "/api/invoices", backendQuery(list)),
     customerId === undefined ? null : serverReadOrNull<Customer>(orgId, `/api/customers/${customerId}`),
+    serverRead<Organization>(orgId, "/api/organization"),
   ]);
   const { rows: invoices, hasNext } = pageOf(rows);
   const base = `/o/${orgId}/invoices`;
@@ -150,9 +152,9 @@ export default async function InvoicesPage({
                       {invoice.due_date ?? "—"}
                     </td>
                     <td className="py-1 pr-4">
-                      <InvoiceStatusBadge status={invoice.status} paymentStatus={invoice.payment_status} creditStatus={invoice.credit_status} emailed={invoice.emailed} />
+                      <InvoiceStatusBadge status={invoice.status} paymentStatus={invoice.payment_status} creditStatus={invoice.credit_status} emailed={invoice.emailed} overdue={isOverdue(invoice, organization.today)} />
                       {invoice.refund_due_amount && invoice.refund_due_amount !== "0.00" && (
-                        <span className="ml-2 text-xs text-amber-700 dark:text-amber-300" data-testid="refund-due">
+                        <span className="badge tone-warning ml-2" data-testid="refund-due">
                           Refund due <DecimalText value={invoice.refund_due_amount} />
                         </span>
                       )}
@@ -161,8 +163,10 @@ export default async function InvoicesPage({
                       {invoice.open_returns === 0 ? (
                         "—"
                       ) : invoice.return_follow_up_due ? (
-                        <span className="badge tone-warning">
-                          Follow-up due{invoice.return_follow_up_on ? ` ${formatShortDate(invoice.return_follow_up_on)}` : ""}
+                        // Overdue (red) once the date has passed, "due" (amber) on the day: the same states as the journal's follow-ups.
+                        <span className={`badge ${invoice.return_follow_up_on ? dueState(invoice.return_follow_up_on, organization.today).tone : "tone-warning"}`}>
+                          Follow-up {invoice.return_follow_up_on && dueState(invoice.return_follow_up_on, organization.today).overdue ? "overdue" : "due"}
+                          {invoice.return_follow_up_on ? ` ${formatShortDate(invoice.return_follow_up_on, organization.today)}` : ""}
                         </span>
                       ) : (
                         <span>

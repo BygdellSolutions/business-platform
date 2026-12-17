@@ -92,7 +92,7 @@ export function PaymentsPanel({ invoice, canRecord, today, timeZone, bare = fals
         )}
       </p>
       {owesRefund && (
-        <p className="text-sm font-semibold text-amber-800 dark:text-amber-300" data-testid="refund-due-amount">
+        <p className="text-sm font-semibold tone-warning tone-text" data-testid="refund-due-amount">
           Refund due: <DecimalText value={refundDue} /> {invoice.currency} was paid beyond what is owed after credit notes.
         </p>
       )}
@@ -154,7 +154,7 @@ export function PaymentsPanel({ invoice, canRecord, today, timeZone, bare = fals
             {owesRefund ? "Paid back on" : "Paid on"}
             <input type="date" name="paid_on" value={form.paid_on} max={today} onChange={(event) => set("paid_on")(event.target.value)} className={DATE} />
             {problems.byField.paid_on && (
-              <span className="text-sm font-normal text-red-700 dark:text-red-300" data-testid="error-paid_on">
+              <span className="text-sm font-normal tone-danger tone-text" data-testid="error-paid_on">
                 {problems.byField.paid_on.join(" ")}
               </span>
             )}
