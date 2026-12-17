@@ -91,6 +91,7 @@ const ACTIONS: Record<string, string> = {
   payment_recorded: "Payment recorded",
   payment_reversed: "Payment reversed",
   emailed: "Emailed to the customer",
+  reminded: "Payment reminder emailed to the customer",
   email_failed: "Email not sent",
 };
 

@@ -348,6 +348,14 @@ export interface Organization extends Profile {
 
   invoice_email_message: string | null;
 
+  /** What a payment reminder asks for (0 to the legal maximum of 60), as a decimal string. */
+
+  reminder_fee: string;
+
+  /** How many days from today a payment reminder gives to pay (1 to 90). */
+
+  reminder_days: number;
+
   /** Whether the organization has a logo for its documents (the picture is read from /organization/logo). */
 
   has_logo?: boolean;
@@ -417,6 +425,10 @@ export type OrganizationUpdate = Partial<Profile> & {
   invoice_email_subject?: string | null;
 
   invoice_email_message?: string | null;
+
+  reminder_fee?: string;
+
+  reminder_days?: number;
 
 } & Partial<Record<SellerTextField, string | null>>;
 
@@ -1994,6 +2006,15 @@ export interface InvoiceEmailDraft {
 
 }
 
+/** The reminder form's starting point: the draft plus the new date to pay by, the fee (never above max_fee) and what is still owed. */
+export interface ReminderDraft extends InvoiceEmailDraft {
+  due_date: string;
+  fee: string;
+  max_fee: string;
+  outstanding: string;
+  original_due_date: string | null;
+}
+
 /** One attempt to email an issued invoice to a customer (kept also when it failed). */
 export interface InvoiceEmailLog {
 
@@ -2010,6 +2031,12 @@ export interface InvoiceEmailLog {
   status: "sent" | "queued" | "failed";
 
   error: string | null;
+
+  /** Set on a payment reminder: the date it asked to pay by, and its fee. */
+
+  reminder_due_date?: string | null;
+
+  reminder_fee?: string | null;
 
   created_at: string;
 

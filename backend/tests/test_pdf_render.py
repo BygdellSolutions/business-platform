@@ -21,7 +21,7 @@ from app.modules.invoicing.pdf.render import TEMPLATE_VERSION, render_pdf, rende
 from tests.pdf_support import document, field, font_names, fragments, line, page_texts, pdf_text, reader, running_text, squeezed
 
 BACKEND = Path(__file__).resolve().parents[1]
-ROW_FIGURES = "1session850.0025850.00212.501062.50"  # the figure cells of line 1, printed once beside the first part of a split row
+ROW_FIGURES = "1850.0025850.00212.501062.50"  # the figure cells of line 1, printed once beside the first part of a split row
 
 
 # --- what is printed ----------------------------------------------------------------------------------------------------------
@@ -32,7 +32,7 @@ def test_the_invoice_prints_its_stored_content():
     for expected in (
         "Fredrik Horse Therapy AB", "Storgatan 1", "903 26 Umeå", "Registration no. 556000-0001", "VAT no. SE556000000101",
         "Invoice no.", "2026-10-01", "Due date", "2026-10-31", "SEK", "Billed to", "Umeå HK", "Ridvägen 2", "October work",
-        "Horse massage 1", "session", "850.00", "212.50", "1 062.50", "Invoice 1 · Page 1 of 1",
+        "Horse massage 1", "850.00", "212.50", "1 062.50", "Invoice 1 · Page 1 of 1",
     ):
         assert expected in text, expected
 
@@ -381,7 +381,7 @@ def test_a_different_document_renders_to_different_bytes():
 
 
 def test_the_renderer_identifies_itself_with_library_and_font_versions():
-    assert TEMPLATE_VERSION == 17
+    assert TEMPLATE_VERSION == 18
     assert renderer_identity().startswith("reportlab ") and "bundled Noto fonts" in renderer_identity()
 
 
@@ -410,7 +410,7 @@ def test_the_widest_valid_figures_stay_on_the_page_and_never_overlap_each_other(
             assert x1 + w1 <= x2 + 0.5, "two pieces of text overlap"
     text = running_text(data)
     assert text.count("9999999999999999.99") == 4  # the three invoice totals and the amount due, whole
-    assert text.replace("9999999999999999.99", "").count("999999999999.99") == 3  # the three line amounts, whole
+    assert text.replace("9999999999999999.99", "").count("999999999999.99") == 4  # the three line amounts, whole, plus one inside quantity and price run together by squeezing
     assert "9999999999.99" in text and "999999999.999" in text
 
 
@@ -486,7 +486,7 @@ def test_the_font_layer_refuses_unsupported_characters_by_itself_not_only_throug
 # The layout code as of TEMPLATE_VERSION. A download serves the stored PDF of the CURRENT template version, so a
 # change to what is printed without a new version would leave earlier downloads looking old. When this fails: bump
 # TEMPLATE_VERSION in render.py, then update both values here.
-PINNED_TEMPLATE = (17, "e0253c16f8b077af177de086da731cb782658ecc90206599d4eba9f39559eeeb")
+PINNED_TEMPLATE = (18, "eb69ab442fec374290a5bf38139cc5a2c6a3c591668be3927dbf92070743b78d")
 
 
 def test_a_change_to_the_printed_layout_comes_with_a_new_template_version():

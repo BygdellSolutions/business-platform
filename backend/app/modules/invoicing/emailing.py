@@ -35,10 +35,13 @@ from app.core.db import get_db
 from app.core.tenant import TenantContext, get_tenant_context
 from app.core.tenant_scope import create_scoped, get_scoped_or_404, scoped_select
 from app.models import Organization, Role, User
-from app.modules.invoicing import ocr
+from app.core.org_time import organization_today
+from app.modules.invoicing import ocr, payments
+from app.modules.invoicing.credits import credited_amounts
 from app.modules.invoicing import sent as sent_mod
 from app.modules.invoicing.models import Invoice, InvoiceEmail, InvoiceStatus
 from app.modules.invoicing.pdf import service as pdf_service
+from app.schemas.money import MoneyIn, MoneyOut
 
 router = APIRouter(tags=["invoices"])  # included into the invoices router, which carries the /api/invoices prefix
 
@@ -54,6 +57,9 @@ class InvoiceEmailSend(BaseModel):
     # The subject and the message as the person saw them in the form (pre-filled from the organization's templates); none: the built-in subject.
     subject: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None = None
     note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] | None = None
+    # A payment reminder: the same invoice again, with the date it should now be paid by and the fee asked for (0 to waive it).
+    reminder_due_date: date | None = None
+    reminder_fee: MoneyIn | None = None
 
 
 class InvoiceEmailDraft(BaseModel):
@@ -62,6 +68,16 @@ class InvoiceEmailDraft(BaseModel):
     to: str
     subject: str
     message: str
+
+
+class ReminderDraft(InvoiceEmailDraft):
+    """The reminder form's starting point: the date to pay by and the fee (the organization's), and what is still owed."""
+
+    due_date: date
+    fee: MoneyOut
+    max_fee: MoneyOut  # the organization's fee setting; a reminder may ask for less, never more
+    outstanding: MoneyOut
+    original_due_date: date | None
 
 
 class InvoiceEmailRead(BaseModel):
@@ -75,6 +91,8 @@ class InvoiceEmailRead(BaseModel):
     error: str | None
     created_at: datetime
     sent_by_name: str | None = None
+    reminder_due_date: date | None = None
+    reminder_fee: MoneyOut | None = None
 
 
 def sender_local_part(organization_name: str) -> str:
@@ -155,6 +173,65 @@ def compose(invoice: Invoice, *, note: str | None, language: str, subject: str |
     return subject, "\n".join(lines)
 
 
+def default_reminder_subject(invoice: Invoice) -> str:
+    return f"Påminnelse för faktura {invoice.number_text}" if _language(invoice) == "sv" else f"Reminder for invoice {invoice.number_text}"
+
+
+def compose_reminder(invoice: Invoice, *, today: date, outstanding: Decimal, new_due_date: date, fee: Decimal, note: str | None, language: str, subject: str | None = None) -> tuple[str, str]:
+    """A reminder about the SAME invoice (its PDF is attached unchanged): what is still owed, the fee, the total and the new date to pay by."""
+    issuer = invoice.issuer_snapshot
+    organization = str(issuer.get("name") or "")
+    sv = language == "sv"
+    money = lambda value: _money(value, invoice.currency, language)  # noqa: E731
+    subject = subject or default_reminder_subject(invoice)
+    lines = [
+        "Hej," if sv else "Hello,",
+        "",
+        (f"Vi har inte registrerat någon betalning av faktura {invoice.number_text} från {organization}. Fakturan förföll {_day(invoice.due_date)}.")
+        if sv
+        else (f"We have not registered a payment of invoice {invoice.number_text} from {organization}. It was due on {_day(invoice.due_date)}."),
+        "",
+        # The original invoice as issued (never today's records) and the day this reminder is sent.
+        f"Påminnelse skickad: {_day(today)}" if sv else f"Reminder sent: {_day(today)}",
+        f"Faktura: {invoice.number_text}" if sv else f"Invoice: {invoice.number_text}",
+        f"Fakturadatum: {_day(invoice.invoice_date)}" if sv else f"Invoice date: {_day(invoice.invoice_date)}",
+        f"Ursprungligt förfallodatum: {_day(invoice.due_date)}" if sv else f"Original due date: {_day(invoice.due_date)}",
+        f"Fakturabelopp: {money(invoice.gross_amount)}" if sv else f"Invoice amount: {money(invoice.gross_amount)}",
+        "",
+        f"Kvarstående belopp: {money(outstanding)}" if sv else f"Amount outstanding: {money(outstanding)}",
+    ]
+    if fee > 0:
+        lines.append(f"Påminnelseavgift: {money(fee)}" if sv else f"Reminder fee: {money(fee)}")
+    lines += [
+        f"Att betala: {money(outstanding + fee)}" if sv else f"Amount to pay: {money(outstanding + fee)}",
+        f"Betala senast: {_day(new_due_date)}" if sv else f"Pay by: {_day(new_due_date)}",
+    ]
+    if invoice.number is not None:
+        lines.append(f"Betalningsreferens (OCR): {ocr.ocr_reference(invoice.number)}" if sv else f"Payment reference (OCR): {ocr.ocr_reference(invoice.number)}")
+    for key, label in (("bankgiro", "Bankgiro"), ("plusgiro", "Plusgiro"), ("iban", "IBAN"), ("bic", "BIC")):
+        if issuer.get(key):
+            lines.append(f"{label}: {issuer[key]}")
+    if note:
+        lines += ["", note]
+    lines += ["", "Fakturan finns som PDF i bilagan. Har du redan betalat kan du bortse från detta meddelande." if sv else "The invoice is attached as a PDF. If you have already paid, please disregard this message."]
+    contact = " · ".join(str(issuer[key]) for key in ("email", "phone") if issuer.get(key))
+    lines += [
+        "",
+        (f"Frågor? Kontakta {organization}" if sv else f"Questions? Contact {organization}") + (f": {contact}" if contact else "."),
+        "",
+        "Med vänlig hälsning" if sv else "Kind regards",
+        organization,
+    ]
+    return subject, "\n".join(lines)
+
+
+def _outstanding(db: Session, invoice: Invoice) -> Decimal:
+    """What is still owed: the gross less credit notes less payments (never negative)."""
+    paid = payments.paid_amounts(db, invoice.organization_id, [invoice.id]).get(invoice.id, payments.ZERO)
+    credited = credited_amounts(db, invoice.organization_id, [invoice.id]).get(invoice.id, payments.ZERO)
+    return payments.payment_fields(invoice, paid, credited)["outstanding_amount"]
+
+
 def _sent_by(db: Session, rows: list[InvoiceEmail]) -> list[InvoiceEmailRead]:
     people = {row.created_by for row in rows}
     people.discard(None)
@@ -192,6 +269,24 @@ def invoice_email_draft(invoice_id: uuid.UUID, ctx: TenantContext = Depends(get_
     )
 
 
+@router.get("/{invoice_id}/reminder-draft", response_model=ReminderDraft)
+def invoice_reminder_draft(invoice_id: uuid.UUID, ctx: TenantContext = Depends(get_tenant_context), db: Session = Depends(get_db)) -> ReminderDraft:
+    """The reminder form's starting point: new date = today + the organization's reminder days, fee = the organization's reminder fee (both can be changed per reminder)."""
+    invoice = _issued_invoice(db, ctx, invoice_id)
+    organization = db.execute(select(Organization).where(Organization.id == ctx.organization_id)).scalar_one()
+    customer_email = invoice.customer_snapshot.get("email")
+    return ReminderDraft(
+        to=customer_email if isinstance(customer_email, str) else "",
+        subject=default_reminder_subject(invoice),
+        message="",
+        due_date=organization_today(db, ctx.organization_id) + timedelta(days=organization.reminder_days),
+        fee=organization.reminder_fee,
+        max_fee=organization.reminder_fee,
+        outstanding=_outstanding(db, invoice),
+        original_due_date=invoice.due_date,
+    )
+
+
 @router.post("/{invoice_id}/email", response_model=InvoiceEmailRead, status_code=status.HTTP_201_CREATED)
 def email_invoice(
     invoice_id: uuid.UUID,
@@ -206,6 +301,21 @@ def email_invoice(
             detail=[{"loc": ["body", "to"], "msg": "Enter an email address the invoice can be sent to, like name@example.com.", "type": "value_error"}],
         )
     invoice = _issued_invoice(db, ctx, invoice_id)
+
+    reminder = payload.reminder_due_date is not None
+    outstanding = _outstanding(db, invoice) if reminder else None
+    fee = None
+    if reminder:
+        organization_row = db.execute(select(Organization).where(Organization.id == ctx.organization_id)).scalar_one()
+        fee = payload.reminder_fee if payload.reminder_fee is not None else organization_row.reminder_fee
+        if outstanding <= 0:
+            raise HTTPException(status.HTTP_409_CONFLICT, detail={"code": "invoice_not_owed", "message": "Nothing is owed on this invoice, so there is nothing to remind about."})
+        if payload.reminder_due_date < organization_today(db, ctx.organization_id):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=[{"loc": ["body", "reminder_due_date"], "msg": "The new date to pay by cannot be in the past.", "type": "value_error"}])
+        if fee > organization_row.reminder_fee:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=[{"loc": ["body", "reminder_fee"], "msg": f"The fee cannot be higher than the reminder fee set in Settings ({organization_row.reminder_fee}).", "type": "value_error"}])
+    elif payload.reminder_fee is not None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=[{"loc": ["body", "reminder_due_date"], "msg": "A reminder fee needs a new date to pay by.", "type": "value_error"}])
 
     sent_today = sent_mod.emails_since(db, ctx.organization_id, clock.utcnow() - timedelta(days=1))  # invoices and receipts share the allowance
     if sent_today >= settings.invoice_emails_per_day:
@@ -224,7 +334,10 @@ def email_invoice(
     issuer = invoice.issuer_snapshot
     organization = str(issuer.get("name") or "")
     language = "sv" if issuer.get("document_language") != "en" else "en"
-    subject, text = compose(invoice, note=payload.note or None, language=language, subject=payload.subject or None)
+    if reminder:
+        subject, text = compose_reminder(invoice, today=organization_today(db, ctx.organization_id), outstanding=outstanding, new_due_date=payload.reminder_due_date, fee=fee, note=payload.note or None, language=language, subject=payload.subject or None)
+    else:
+        subject, text = compose(invoice, note=payload.note or None, language=language, subject=payload.subject or None)
     sender = f"{sender_local_part(organization)}@{settings.invoice_email_domain}"
     reply_to = issuer.get("email") if isinstance(issuer.get("email"), str) and mail.looks_like_address(issuer["email"]) else ctx.user.email
 
@@ -250,6 +363,8 @@ def email_invoice(
         subject=subject[:200],
         note=payload.note or None,
         pdf_sha256=hashlib.sha256(stored.content).hexdigest(),
+        reminder_due_date=payload.reminder_due_date,
+        reminder_fee=fee,
         status=(outcome.code if outcome.ok else "failed"),
         error=None if outcome.ok else outcome.code,
     )
@@ -259,8 +374,8 @@ def email_invoice(
         ctx,
         entity_type="invoice",
         entity_id=invoice.id,
-        action="emailed" if outcome.ok else "email_failed",
-        changes={"to": {"from": None, "to": payload.to}, **({} if outcome.ok else {"error": {"from": None, "to": outcome.code}})},
+        action=("reminded" if reminder else "emailed") if outcome.ok else "email_failed",
+        changes={"to": {"from": None, "to": payload.to}, **({"pay_by": {"from": None, "to": payload.reminder_due_date.isoformat()}} if reminder else {}), **({} if outcome.ok else {"error": {"from": None, "to": outcome.code}})},
     )
     db.commit()
     db.refresh(row)

@@ -5,7 +5,7 @@ import { RecordMeta } from "@/components/history/RecordMeta";
 import { Notice } from "@/components/ui/Notice";
 import { InvoiceDialogs } from "@/features/invoices/InvoiceDialogs";
 import { InvoiceView } from "@/features/invoices/InvoiceView";
-import type { Invoice, InvoiceEmailDraft, InvoiceEmailLog, Organization } from "@/lib/api/types";
+import type { Invoice, InvoiceEmailDraft, InvoiceEmailLog, Organization, ReminderDraft } from "@/lib/api/types";
 import { requireCredential } from "@/lib/auth/credential";
 import { readRecordHistory } from "@/lib/history-server";
 import { getMemberships } from "@/lib/orgs";
@@ -43,6 +43,8 @@ export default async function InvoicePage({
     invoice.status === "issued"
       ? await Promise.all([serverRead<InvoiceEmailLog[]>(orgId, `/api/invoices/${recordId}/emails`), serverRead<InvoiceEmailDraft>(orgId, `/api/invoices/${recordId}/email-draft`)])
       : [[], null];
+  const owesPayment = invoice.status === "issued" && !/^0+(\.0+)?$/.test(invoice.outstanding_amount ?? "0"); // only to decide whether to read the reminder draft
+  const reminderDraft = owesPayment ? await serverRead<ReminderDraft>(orgId, `/api/invoices/${recordId}/reminder-draft`) : null;
   const issuedBy = history.history.people.find((person) => person.id === invoice.issued_by)?.name ?? "not recorded";
   const role = memberships.status === "ok" ? memberships.memberships.find((membership) => membership.id === orgId)?.role : undefined;
 
@@ -90,6 +92,7 @@ export default async function InvoicePage({
               invoice={invoice}
               canMutate={canMutateInvoices(role)}
               emailDraft={emailDraft}
+              reminderDraft={reminderDraft}
               emails={emails}
               today={organization.today}
               timeZone={organization.timezone}
