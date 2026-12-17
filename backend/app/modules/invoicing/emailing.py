@@ -214,7 +214,7 @@ def compose_reminder(invoice: Invoice, *, today: date, outstanding: Decimal, new
             lines.append(f"{label}: {issuer[key]}")
     if note:
         lines += ["", note]
-    lines += ["", "Fakturan finns som PDF i bilagan. Har du redan betalat kan du bortse från detta meddelande." if sv else "The invoice is attached as a PDF. If you have already paid, please disregard this message."]
+    lines += ["", "Påminnelsen finns som PDF i bilagan. Har du redan betalat kan du bortse från detta meddelande." if sv else "The reminder is attached as a PDF, with the invoice. If you have already paid, please disregard this message."]
     contact = " · ".join(str(issuer[key]) for key in ("email", "phone") if issuer.get(key))
     lines += [
         "",
@@ -326,7 +326,19 @@ def email_invoice(
             headers={"Retry-After": "3600"},
         )
 
-    stored = pdf_service.get_or_create_pdf(db, ctx, invoice.id)  # the frozen bytes, the same as a download
+    if reminder:
+        # A new document: the invoice as stored, with what is owed, the fee and the new date to pay by (the invoice's own PDF is untouched).
+        stored = pdf_service.render_reminder_pdf(
+            db, ctx, invoice.id,
+            sent_on=organization_today(db, ctx.organization_id).isoformat(),
+            paid_or_credited=f"{invoice.gross_amount - outstanding:.2f}",
+            outstanding=f"{outstanding:.2f}",
+            fee=f"{fee:.2f}",
+            total=f"{outstanding + fee:.2f}",
+            new_due_date=payload.reminder_due_date.isoformat(),
+        )
+    else:
+        stored = pdf_service.get_or_create_pdf(db, ctx, invoice.id)  # the frozen bytes, the same as a download
     if len(stored.content) > MAX_ATTACHMENT_BYTES:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,

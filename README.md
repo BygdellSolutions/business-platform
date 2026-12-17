@@ -302,6 +302,20 @@ Runbooks: `docs/backup-restore.md` (commands, guards, roles, manifest, off-host 
 `docs/deployment.md` (topology, production configuration, migration gating and the pre-migration backup contract, first operator,
 rollback). Nothing is deployed and no storage is configured yet (D5).
 
+## Releasing (the way we do it since 2026-12-17)
+
+Every release goes the same way, also for small changes (the steps in detail: `.claude/skills/deploy/SKILL.md`):
+
+1. **Test locally:** the backend (`uv run pytest`: the affected tests, the whole suite for migrations, money/PDF, permissions or tenant isolation) and the frontend (`npm run check`: typecheck, lint, unit tests, build).
+   The two Playwright suites are **not** run locally by default: CI runs them in parallel on clean machines before the merge.
+   Run one spec locally (`npx playwright test e2e/<spec>`) only when the change targets it.
+2. **Commit on a branch** (never on `main`), push, and open a pull request to `main`. Stage files by name, never `git add -A`.
+3. **Wait for CI to be green** (about 12 minutes): backend, frontend, containers, both end-to-end suites and the workflow checks.
+4. **Merge to `main`.**
+5. **Deploy in Coolify**, all four apps in this order, each only after the previous one finished: migrate, backend, worker, frontend
+   (`deploy/coolify/README.md`). A release with a migration needs a successful database backup first.
+6. **Report** what was tested, what was left to CI, the merge commit and the four deployment results.
+
 ## Tests and migrations
 
 End-to-end tests have two runs, never at the same time and never against the development database: `npm run test:e2e` (the dev identity, ports 8001/3100) and `npm run test:e2e:session` (real authentication, ports 8002/3101; users get their passwords through the operator CLI's setup link in the disposable test database). Both need `docker compose up -d postgres-test`.

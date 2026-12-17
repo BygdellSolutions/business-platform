@@ -125,6 +125,20 @@ class PdfReceipt(Frozen):
     later: tuple[PdfLater, ...] = ()
 
 
+class PdfReminder(Frozen):
+    """A payment reminder (template 19): the invoice printed again, with what is still owed, the fee and the new date to pay by.
+    All amounts are decimal strings made by the caller; the renderer only prints them."""
+
+    sent_on: str
+    original_due_date: str | None
+    invoice_amount: str
+    paid_or_credited: str
+    outstanding: str
+    fee: str
+    total: str  # outstanding + fee: what the customer is now asked to pay
+    new_due_date: str
+
+
 class PdfDocument(Frozen):
     number_text: str
     payment_reference: str | None = None  # what to write when paying (OCR); older documents fall back to number_text
@@ -158,6 +172,8 @@ class PdfDocument(Frozen):
     credit: PdfCredit | None = None
     # Template 9: a receipt ("Kvitto" / "Receipt") of an order paid at the counter.
     receipt: PdfReceipt | None = None
+    # Template 19: a payment reminder about this invoice (the invoice's own lines and totals are printed as stored).
+    reminder: PdfReminder | None = None
     # Template 17: the seller's logo, a PNG the logo layer already validated. The bytes stay out of the document's JSON;
     # their hash is in it, so the source hash still says which picture was printed.
     logo: bytes | None = Field(default=None, exclude=True)
@@ -216,6 +232,11 @@ def iter_strings(document: PdfDocument):
     yield from document.order_numbers
     if document.credit is not None:
         yield from (document.credit.invoice_number, document.credit.invoice_date, document.credit.reason)
+    if document.reminder is not None:
+        reminder = document.reminder
+        yield from (reminder.sent_on, reminder.invoice_amount, reminder.paid_or_credited, reminder.outstanding, reminder.fee, reminder.total, reminder.new_due_date)
+        if reminder.original_due_date is not None:
+            yield reminder.original_due_date
     if document.receipt is not None:
         yield from (document.receipt.paid_on, document.receipt.method)
         for entry in document.receipt.later:

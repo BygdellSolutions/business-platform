@@ -11,7 +11,7 @@ import hashlib
 from typing import Any
 
 from app.modules.invoicing.ocr import ocr_reference
-from app.modules.invoicing.pdf.document import PdfCredit, PdfDocument, PdfField, PdfLine, PdfParty, PdfPayment, PdfSource, PdfVatRow, clean_text
+from app.modules.invoicing.pdf.document import PdfCredit, PdfDocument, PdfReminder, PdfField, PdfLine, PdfParty, PdfPayment, PdfSource, PdfVatRow, clean_text
 from app.modules.invoicing.pdf.format import money, trimmed
 from app.modules.invoicing.pdf.labels import decimal_separator, labels
 
@@ -188,6 +188,27 @@ def document_from_invoice(invoice: Any, logo: bytes | None = None) -> PdfDocumen
         net=_text(data["net_amount"]),
         vat=_text(data["vat_amount"]),
         gross=_text(data["gross_amount"]),
+    )
+
+
+def document_from_reminder(invoice: Any, logo: bytes | None, *, sent_on: str, paid_or_credited: str, outstanding: str, fee: str, total: str, new_due_date: str) -> PdfDocument:
+    """The invoice as stored, as a payment reminder: the same lines and totals, with what is owed, the fee and the new date to pay by.
+    The amounts are decimal strings the caller made; nothing is computed here."""
+    document = document_from_invoice(invoice, logo)
+    return document.model_copy(
+        update={
+            "due_date": _text(new_due_date),
+            "reminder": PdfReminder(
+                sent_on=_text(sent_on),
+                original_due_date=document.due_date,
+                invoice_amount=document.gross,
+                paid_or_credited=_text(paid_or_credited),
+                outstanding=_text(outstanding),
+                fee=_text(fee),
+                total=_text(total),
+                new_due_date=_text(new_due_date),
+            ),
+        }
     )
 
 
