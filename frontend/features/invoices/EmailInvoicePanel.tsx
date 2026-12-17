@@ -124,7 +124,7 @@ export function EmailInvoicePanel({
                   </span>
                 )}
               </label>
-              <DecimalField label={`Reminder fee (${currency}, 0 – ${reminder.max_fee})`} name="reminder_fee" value={fee} onChange={setFee} error={problems.byField.reminder_fee} />
+              <DecimalField label={`Reminder fee (${currency}, 0 – ${reminder.max_fee.replace(/\.00$/, "")})`} name="reminder_fee" value={fee} onChange={setFee} error={problems.byField.reminder_fee} />
             </div>
           )}
           <TextAreaField label="Message (optional)" name="note" value={note} onChange={setNote} rows={6} error={problems.byField.note} />
@@ -145,7 +145,7 @@ export function EmailInvoicePanel({
             ))}
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={pending || to.trim() === ""} data-testid="send-invoice-email">
-              {pending ? "Sending…" : isReminder ? "Send reminder by email" : receipt ? "Send receipt by email" : "Send email"}
+              {pending ? "Sending…" : isReminder ? "Send reminder" : receipt ? "Send receipt by email" : "Send email"}
             </Button>
             {reminder && (
               <Button type="button" variant="tonal" disabled={pending} onClick={() => switchMode(!asReminder)} data-testid="toggle-reminder">

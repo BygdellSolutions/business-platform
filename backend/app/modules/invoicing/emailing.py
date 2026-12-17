@@ -42,6 +42,7 @@ from app.modules.invoicing import sent as sent_mod
 from app.modules.invoicing.models import Invoice, InvoiceEmail, InvoiceStatus
 from app.modules.invoicing.pdf import service as pdf_service
 from app.schemas.money import MoneyIn, MoneyOut
+from app.schemas.organization import MAX_REMINDER_FEE
 
 router = APIRouter(tags=["invoices"])  # included into the invoices router, which carries the /api/invoices prefix
 
@@ -75,7 +76,7 @@ class ReminderDraft(InvoiceEmailDraft):
 
     due_date: date
     fee: MoneyOut
-    max_fee: MoneyOut  # the organization's fee setting; a reminder may ask for less, never more
+    max_fee: MoneyOut  # the legal maximum; the organization's fee setting is only where the form starts
     outstanding: MoneyOut
     original_due_date: date | None
 
@@ -281,7 +282,7 @@ def invoice_reminder_draft(invoice_id: uuid.UUID, ctx: TenantContext = Depends(g
         message="",
         due_date=organization_today(db, ctx.organization_id) + timedelta(days=organization.reminder_days),
         fee=organization.reminder_fee,
-        max_fee=organization.reminder_fee,
+        max_fee=Decimal(MAX_REMINDER_FEE),
         outstanding=_outstanding(db, invoice),
         original_due_date=invoice.due_date,
     )
@@ -312,8 +313,8 @@ def email_invoice(
             raise HTTPException(status.HTTP_409_CONFLICT, detail={"code": "invoice_not_owed", "message": "Nothing is owed on this invoice, so there is nothing to remind about."})
         if payload.reminder_due_date < organization_today(db, ctx.organization_id):
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=[{"loc": ["body", "reminder_due_date"], "msg": "The new date to pay by cannot be in the past.", "type": "value_error"}])
-        if fee > organization_row.reminder_fee:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=[{"loc": ["body", "reminder_fee"], "msg": f"The fee cannot be higher than the reminder fee set in Settings ({organization_row.reminder_fee}).", "type": "value_error"}])
+        if fee > MAX_REMINDER_FEE:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=[{"loc": ["body", "reminder_fee"], "msg": f"The fee cannot be higher than {MAX_REMINDER_FEE}, the legal maximum for a reminder fee.", "type": "value_error"}])
     elif payload.reminder_fee is not None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=[{"loc": ["body", "reminder_due_date"], "msg": "A reminder fee needs a new date to pay by.", "type": "value_error"}])
 

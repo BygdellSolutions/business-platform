@@ -15,7 +15,7 @@ import { blankToNull, problemsFrom, useMutation } from "@/lib/forms";
 import { PROFILE_FIELDS, PROFILE_LABELS, profileChanges, profileState, type ProfileState } from "@/lib/profile";
 
 import { YesNo } from "@/components/ui/YesNo";
-import { SELLER_CONTROLS, SellerFields, sellerChanges, sellerRows, sellerState, type SellerState } from "./SellerFields";
+import { SELLER_CONTROLS, SellerFields, SettingsGroup, sellerChanges, sellerRows, sellerState, type SellerState } from "./SellerFields";
 
 const CONTROLS = ["name", "legal_name", "default_currency", "timezone", ...PROFILE_CONTROLS, ...SELLER_CONTROLS] as const;
 
@@ -135,6 +135,7 @@ function SettingsForm({ organization }: { organization: Organization }) {
 
   return (
     <form onSubmit={onSubmit} noValidate className="panel flex max-w-xl flex-col gap-4" aria-label="Organization settings">
+      <SettingsGroup title="Organization" description="Who you are in the app, and the defaults for money and dates." first>
       <TextField label="Name" name="name" value={state.name} onChange={(value) => set("name", value)} error={problems.byField.name} autoComplete="off" hint="Shown in the app." />
       <TextField label="Legal name" name="legal_name" value={state.legal_name} onChange={(value) => set("legal_name", value)} error={problems.byField.legal_name} autoComplete="off" hint="For documents, if different from the name." />
       <TextField
@@ -162,10 +163,10 @@ function SettingsForm({ organization }: { organization: Organization }) {
           <option key={zone} value={zone} />
         ))}
       </datalist>
-      <fieldset className="flex flex-col gap-4">
-        <legend className="pb-1 text-sm font-medium">Business profile</legend>
+      </SettingsGroup>
+      <SettingsGroup title="Business profile" description="Your company's address and registration, printed on documents.">
         <ProfileFields state={state.profile} onChange={setProfile} errors={problems.byField} />
-      </fieldset>
+      </SettingsGroup>
       <SellerFields state={state.seller} onChange={(seller) => set("seller", seller)} errors={problems.byField} />
       <ErrorSummary messages={problems.general} />
       {notice === "saved" && <Notice testId="saved">Saved.</Notice>}

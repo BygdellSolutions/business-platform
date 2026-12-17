@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { DecimalField, SelectField, TextField } from "@/components/ui/Field";
 import type { FieldErrors } from "@/lib/api/errors";
 import type { DocumentLanguage, Organization, OrganizationUpdate, SellerTextField } from "@/lib/api/types";
@@ -64,16 +66,40 @@ export function sellerChanges(state: SellerState, record: Organization): Organiz
   return body;
 }
 
-/** Contact and payment details, and the documents' language: what an invoice shows about the seller. */
+/** One titled block of the settings form: a clear heading, one line saying what it is for, and a rule above it. */
+export function SettingsGroup({ title, description, first = false, children }: { title: string; description?: string; first?: boolean; children: ReactNode }) {
+  return (
+    <fieldset className={`flex flex-col gap-4 ${first ? "" : "border-t border-zinc-300 pt-6 dark:border-zinc-700"}`}>
+      <legend className="float-left w-full pb-1 text-base font-semibold">{title}</legend>
+      {description && <p className="text-sm text-secondary">{description}</p>}
+      {children}
+    </fieldset>
+  );
+}
+
+/** The seller's details in the order a person thinks of them: how to reach and pay you, how invoices are made out, how they are chased. */
 export function SellerFields({ state, onChange, errors }: { state: SellerState; onChange: (state: SellerState) => void; errors: FieldErrors }) {
   const setText = (field: SellerTextField) => (value: string) => onChange({ ...state, text: { ...state.text, [field]: value } });
   return (
     <>
-      <fieldset className="flex flex-col gap-4">
-        <legend className="pb-1 text-sm font-medium">Contact and payment</legend>
+      <SettingsGroup title="Contact and payment details" description="Printed on invoices so the customer knows how to reach you and where to pay.">
         {SELLER_TEXT_FIELDS.map((field) => (
           <TextField key={field} label={SELLER_LABELS[field]} name={field} value={state.text[field]} onChange={setText(field)} error={errors[field]} hint={HINTS[field]} autoComplete="off" />
         ))}
+      </SettingsGroup>
+      <SettingsGroup title="Invoices" description="How an invoice is made out.">
+        <SelectField
+          label="Document language"
+          name="document_language"
+          value={state.document_language}
+          onChange={(value) => onChange({ ...state, document_language: value as SellerState["document_language"] })}
+          options={[
+            { value: "", label: "Not set (English)" },
+            { value: "sv", label: "Swedish" },
+            { value: "en", label: "English" },
+          ]}
+          error={errors.document_language}
+        />
         <TextField
           label="Payment terms (days)"
           name="payment_terms_days"
@@ -83,6 +109,20 @@ export function SellerFields({ state, onChange, errors }: { state: SellerState; 
           hint="An invoice created without a due date is due this many days after its invoice date."
           autoComplete="off"
         />
+        <SelectField
+          label="Approved for F-tax (F-skatt)"
+          name="approved_for_f_tax"
+          value={state.approved_for_f_tax}
+          onChange={(value) => onChange({ ...state, approved_for_f_tax: value as SellerState["approved_for_f_tax"] })}
+          options={[
+            { value: "", label: "Not stated" },
+            { value: "yes", label: "Yes" },
+            { value: "no", label: "No" },
+          ]}
+          error={errors.approved_for_f_tax}
+        />
+      </SettingsGroup>
+      <SettingsGroup title="Payment reminders" description="What a reminder starts with when you press Send reminder on an unpaid invoice. Both can be changed on each reminder.">
         <TextField
           label="Payment reminder: days to pay (1 – 90)"
           name="reminder_days"
@@ -100,34 +140,7 @@ export function SellerFields({ state, onChange, errors }: { state: SellerState; 
           error={errors.reminder_fee}
           hint="What a payment reminder charges. Set it between 0 (no fee) and 60 kr, the legal maximum in Sweden. A reminder starts with this and can ask for less, never more."
         />
-        <SelectField
-          label="Approved for F-tax (F-skatt)"
-          name="approved_for_f_tax"
-          value={state.approved_for_f_tax}
-          onChange={(value) => onChange({ ...state, approved_for_f_tax: value as SellerState["approved_for_f_tax"] })}
-          options={[
-            { value: "", label: "Not stated" },
-            { value: "yes", label: "Yes" },
-            { value: "no", label: "No" },
-          ]}
-          error={errors.approved_for_f_tax}
-        />
-      </fieldset>
-      <fieldset className="flex flex-col gap-4">
-        <legend className="pb-1 text-sm font-medium">Documents</legend>
-        <SelectField
-          label="Document language"
-          name="document_language"
-          value={state.document_language}
-          onChange={(value) => onChange({ ...state, document_language: value as SellerState["document_language"] })}
-          options={[
-            { value: "", label: "Not set (English)" },
-            { value: "sv", label: "Swedish" },
-            { value: "en", label: "English" },
-          ]}
-          error={errors.document_language}
-        />
-      </fieldset>
+      </SettingsGroup>
     </>
   );
 }
