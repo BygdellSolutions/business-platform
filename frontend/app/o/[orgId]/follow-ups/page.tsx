@@ -62,6 +62,7 @@ export default async function FollowUpsPage({
               <thead>
                 <tr className="border-b border-zinc-300 dark:border-zinc-700">
                   {heading("Follow-up", "follow_up")}
+                  <th className="py-1 pr-4">Status</th>
                   {heading("Horse", "horse")}
                   {heading("Owner", "owner")}
                   {heading("Last visit", "visit")}
@@ -78,7 +79,10 @@ export default async function FollowUpsPage({
                   return (
                     <tr key={entry.id} data-testid="follow-up-row" className="border-b border-zinc-200 align-top dark:border-zinc-800">
                       <td className="py-1 pr-4 whitespace-nowrap">
-                        {formatShortDate(entry.follow_up_on!, organization.today)} <span className={`badge ${state.tone}`}>{state.label}</span>
+                        {formatShortDate(entry.follow_up_on!, organization.today)}
+                      </td>
+                      <td className="py-1 pr-4 whitespace-nowrap">
+                        <span className={`badge ${state.tone}`}>{state.label}</span>
                       </td>
                       <td className="py-1 pr-4">
                         <Link href={`${base}/horses/${entry.horse_id}`} className="underline">

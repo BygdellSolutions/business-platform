@@ -20,6 +20,7 @@ All notable changes to `business-platform` will be documented in this file.
 - A set-password link no longer signs in a person who has two-factor authentication: they set the password and then sign in with their code.
 
 ### Changed
+- A return no longer shows two boxes. In the invoices list every open return reads "Open · follow up 16 Oct" (the Open box turns red when overdue, amber when due today); on a return card the date text is coloured and ends in "(overdue)" or "(due)"; the Follow-ups page has its own Status column. The rule is in `docs/status-colours.md`.
 - `MFA_REQUIRED_FOR_ADMINS` can be set on the deployed backend (default: required). Turned off for now on the owner's instance.
 - The platform's default sender address is now `noreply@bygdell.solutions`; support mail (the ticket and its confirmation) is sent from `support@bygdell.solutions`.
 

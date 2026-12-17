@@ -189,9 +189,9 @@ function ReturnCase({ invoice, item, canHandle, timeZone, today, onCredit }: { i
         </span>
         <span>· {item.reason}</span>
         {isOpen && (
-          <span className="inline-flex items-center gap-2" data-testid="return-follow-up">
-            · follow up {item.follow_up_on}
-            {due && <span className={`badge ${state.tone}`}>{state.overdue ? "overdue" : "due"}</span>}
+          // One box per row (the state); urgency is the tone of the date text, not a second badge.
+          <span data-testid="return-follow-up" className={due ? `${state.tone} tone-text` : undefined} title={due ? (state.overdue ? "Overdue" : "Due") : undefined}>
+            · follow up {item.follow_up_on}{due && (state.overdue ? " (overdue)" : " (due)")}
           </span>
         )}
       </div>
