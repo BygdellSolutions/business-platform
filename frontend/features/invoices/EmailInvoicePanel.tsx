@@ -13,6 +13,8 @@ import type { InvoiceEmailDraft, InvoiceEmailLog, ReminderDraft } from "@/lib/ap
 import { problemsFrom, useMutation } from "@/lib/forms";
 import { formatDay } from "@/lib/timestamps";
 
+import { DownloadPdf } from "./DownloadPdf";
+
 const CONTROLS = ["to", "subject", "note", "reminder_due_date", "reminder_fee"] as const;
 const DATE = "rounded border border-zinc-400 px-2 py-1 font-normal dark:bg-zinc-900";
 
@@ -173,6 +175,9 @@ export function EmailInvoicePanel({
                 {formatDay(email.created_at, timeZone)} · {email.sent_by_name ?? "not recorded"}
                 {email.reminder_due_date ? ` · pay by ${email.reminder_due_date}${email.reminder_fee && email.reminder_fee !== "0.00" ? `, fee ${email.reminder_fee}` : ""}` : ""}
               </span>
+              {email.has_pdf && email.status !== "failed" && (
+                <DownloadPdf invoice={{ id: invoiceId, status: "issued" }} path={`/invoices/${invoiceId}/emails/${email.id}/pdf`} label="Download PDF" />
+              )}
             </li>
           ))}
         </ul>

@@ -59,6 +59,7 @@ REQUIRED_TRIGGERS = {
     ("invoice_lines", "trg_invoice_lines_immutability"),
     ("invoice_lines", "trg_invoice_lines_within_order"),
     ("invoice_pdfs", "trg_invoice_pdfs_guard"),
+    ("invoice_reminder_pdfs", "trg_invoice_reminder_pdfs_append_only"),
     ("invoice_transactions", "trg_invoice_transactions_immutability"),
     ("invoice_vat_rows", "trg_invoice_vat_rows_immutability"),
     ("invoices", "trg_invoices_immutability"),
@@ -95,6 +96,7 @@ REQUIRED_FUNCTIONS = {
     "invoice_children_immutability",
     "invoice_lines_within_order",
     "invoice_pdfs_guard",
+    "invoice_reminder_pdfs_append_only",
     "invoices_immutability",
     "organization_users_owner_required",
     "security_events_append_only",
@@ -111,7 +113,7 @@ REQUIRED_FUNCTIONS = {
 }
 TENANT_TABLES = {
     "appointment_items", "appointment_subjects", "appointments", "audit_events", "credit_note_lines", "credit_note_pdfs", "credit_note_vat_rows", "credit_notes", "custom_field_definitions", "custom_field_options", "custom_field_values", "customers", "horse_documents", "horse_journal_corrections", "horse_journal_entries", "horse_journal_follow_ups_done", "horse_notes", "horses", "invoice_counters", "invoice_emails", "invoice_holds", "invoice_lines",
-    "invoice_payments", "invoice_pdfs", "invoice_return_events", "invoice_return_lines", "invoice_returns", "invoice_transactions", "invoice_vat_rows", "invoices", "item_discounts", "incoming_stock", "items", "line_fulfillments", "organization_creation_requests",
+    "invoice_payments", "invoice_pdfs", "invoice_reminder_pdfs", "invoice_return_events", "invoice_return_lines", "invoice_returns", "invoice_transactions", "invoice_vat_rows", "invoices", "item_discounts", "incoming_stock", "items", "line_fulfillments", "organization_creation_requests",
     "organization_invitations", "organization_logos", "organization_users", "receipt_emails", "record_counters", "stock_movements", "suppliers", "transaction_lines", "transactions",
 }  # `security_events.organization_id` is deliberately nullable (an event may be about no organization)
 CORE_TABLES = ("organizations", "users", "organization_users")

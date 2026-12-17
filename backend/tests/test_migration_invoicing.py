@@ -154,7 +154,7 @@ def test_downgrade_removes_exactly_what_the_upgrade_added_and_reupgrade_restores
     _upgrade(scratch_url, "head")
     assert INVOICE_TABLES <= _tables(scratch_url)
     # Five from invoicing and the PDFs, one from payments (append-only), one keeping invoiced lines within the order.
-    assert _scalar(scratch_url, "select count(*) from pg_trigger where tgname like 'trg_invoice%' and not tgisinternal") == 7
+    assert _scalar(scratch_url, "select count(*) from pg_trigger where tgname like 'trg_invoice%' and not tgisinternal") == 8  # the six invoice tables, the payments log and the reminder PDFs
     assert _fingerprint(scratch_url) == before
 
 

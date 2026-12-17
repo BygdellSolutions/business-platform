@@ -48,6 +48,7 @@ class StoredPdf:
     content: bytes
     sha256: str
     filename: str
+    source_sha256: str | None = None  # set on a reminder PDF, which the caller stores
 
 
 def _stored(db: Session, ctx: TenantContext, invoice_id: uuid.UUID) -> InvoicePdf | None:
@@ -81,8 +82,8 @@ def _refusal(error: Exception) -> HTTPException:
 def render_reminder_pdf(db: Session, ctx: TenantContext, invoice_id: uuid.UUID, *, sent_on: str, paid_or_credited: str, outstanding: str, fee: str, total: str, new_due_date: str) -> StoredPdf:
     """A payment reminder's PDF: the issued invoice as stored, with what is owed, the fee and the new date to pay by.
 
-    Rendered for the one email it goes with and not stored as an invoice artifact: the email log keeps the SHA-256 of the exact bytes
-    sent, and the date and fee are in the log too. The invoice's own stored PDF is never touched."""
+    The caller stores the bytes with the email (`InvoiceReminderPdf`), so the reminder can be downloaded again exactly as sent.
+    The invoice's own stored PDF is never touched."""
     invoice = get_scoped_or_404(db, ctx, Invoice, invoice_id)
     if invoice.status != InvoiceStatus.ISSUED:
         raise HTTPException(status.HTTP_409_CONFLICT, detail={"code": "invoice_not_issued", "message": "Only an issued invoice has a PDF. Issue the invoice first."})
@@ -96,7 +97,7 @@ def render_reminder_pdf(db: Session, ctx: TenantContext, invoice_id: uuid.UUID, 
         content = render.render_pdf(document)
     except (UnsupportedCharacters, DocumentTooLarge) as error:
         raise _refusal(error) from error
-    return StoredPdf(content, hashlib.sha256(content).hexdigest(), safe_filename(invoice.number_text, "reminder"))
+    return StoredPdf(content, hashlib.sha256(content).hexdigest(), safe_filename(invoice.number_text, "reminder"), source_sha256(document))
 
 
 def get_or_create_pdf(db: Session, ctx: TenantContext, invoice_id: uuid.UUID) -> StoredPdf:

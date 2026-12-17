@@ -25,6 +25,7 @@ GUARDS = {
     "credit_notes": "trg_credit_notes_append_only",
     "invoice_pdfs": "trg_invoice_pdfs_guard",
     "credit_note_pdfs": "trg_credit_note_pdfs_append_only",
+    "invoice_reminder_pdfs": "trg_invoice_reminder_pdfs_append_only",
 }
 OFFSET = 1_000_000_000  # temporary numbers above every real one, so the unique (organization, series, number) holds
 
@@ -67,7 +68,10 @@ def renumber_invoices(connection: Connection) -> dict[str, int]:
             number = FIRST + position
             connection.execute(text(f"UPDATE {table} SET number = :n, number_text = :t WHERE id = :id"), {"n": number, "t": str(number), "id": document_id})
             changed["invoices" if kind == "invoice" else "credit_notes"] += 1
-        removed = connection.execute(
+        removed = connection.execute(  # a reminder PDF prints the old number: it goes with the invoice's PDF
+            text("DELETE FROM invoice_reminder_pdfs WHERE invoice_id IN (SELECT id FROM invoices WHERE organization_id = :o AND series = :s)"), where
+        ).rowcount
+        removed += connection.execute(
             text("DELETE FROM invoice_pdfs WHERE invoice_id IN (SELECT id FROM invoices WHERE organization_id = :o AND series = :s)"), where
         ).rowcount
         removed += connection.execute(

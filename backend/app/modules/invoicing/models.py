@@ -356,6 +356,7 @@ class InvoiceEmail(TenantOwned, Authored, Base):
             ondelete="RESTRICT",
             name="fk_invoice_emails_invoice_same_organization",
         ),
+        UniqueConstraint("organization_id", "id", name="uq_invoice_emails_organization_id_id"),  # the reminder PDF points at its email
         CheckConstraint("status IN ('sent', 'queued', 'failed')", name="ck_invoice_emails_status"),
         CheckConstraint("pdf_sha256 ~ '^[0-9a-f]{64}$'", name="ck_invoice_emails_hash_shape"),
         CheckConstraint("reminder_fee IS NULL OR (reminder_due_date IS NOT NULL AND reminder_fee >= 0)", name="ck_invoice_emails_reminder_fee"),
@@ -375,6 +376,38 @@ class InvoiceEmail(TenantOwned, Authored, Base):
     # A payment reminder carries the new date to pay by (and the fee it asked for); an ordinary invoice email has neither.
     reminder_due_date: Mapped[date | None] = mapped_column(Date)
     reminder_fee: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+
+
+class InvoiceReminderPdf(TenantOwned, Base):
+    """The PDF that went with one payment reminder email, kept so it can be downloaded again exactly as it was sent.
+
+    One per reminder email; never updated or deleted (a trigger refuses both, except while the organization itself is being deleted).
+    `source_sha256` is the hash of the canonical document it was rendered from; `renderer` and `template_version` say what made it."""
+
+    __tablename__ = "invoice_reminder_pdfs"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "invoice_email_id", name="uq_invoice_reminder_pdfs_one_per_email"),
+        ForeignKeyConstraint(
+            ["organization_id", "invoice_id"], ["invoices.organization_id", "invoices.id"], ondelete="RESTRICT", name="fk_invoice_reminder_pdfs_invoice_same_organization"
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "invoice_email_id"], ["invoice_emails.organization_id", "invoice_emails.id"], ondelete="RESTRICT", name="fk_invoice_reminder_pdfs_email_same_organization"
+        ),
+        CheckConstraint("byte_size > 0 AND byte_size = octet_length(content)", name="ck_invoice_reminder_pdfs_byte_size"),
+        CheckConstraint("sha256 ~ '^[0-9a-f]{64}$' AND source_sha256 ~ '^[0-9a-f]{64}$'", name="ck_invoice_reminder_pdfs_hash_shape"),
+        CheckConstraint("sha256 = encode(sha256(content), 'hex')", name="ck_invoice_reminder_pdfs_sha256_matches"),
+        CheckConstraint("substring(content from 1 for 5) = decode('255044462d', 'hex')", name="ck_invoice_reminder_pdfs_is_pdf"),
+        CheckConstraint("template_version >= 1 AND renderer <> ''", name="ck_invoice_reminder_pdfs_provenance"),
+    )
+
+    invoice_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    invoice_email_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    content: Mapped[bytes] = mapped_column(LargeBinary)
+    byte_size: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))
+    renderer: Mapped[str] = mapped_column(String(255))
+    template_version: Mapped[int] = mapped_column(Integer)
+    source_sha256: Mapped[str] = mapped_column(String(64))
 
 
 class ReceiptEmail(TenantOwned, Authored, Base):

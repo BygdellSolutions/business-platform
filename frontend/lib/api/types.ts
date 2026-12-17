@@ -2038,6 +2038,10 @@ export interface InvoiceEmailLog {
 
   reminder_fee?: string | null;
 
+  /** A reminder's own PDF is kept and can be downloaded (from the invoice's emails). */
+
+  has_pdf?: boolean;
+
   created_at: string;
 
   sent_by_name: string | null;
