@@ -31,7 +31,7 @@ import type { Invoice } from "@/lib/api/types";
  * A tab that becomes visible again refreshes itself, but never while an editor is open or a change
  * is running, so it cannot overwrite what the user is typing.
  */
-export function InvoiceView({ invoice, canMutate, timeZone = null, actions = null }: { invoice: Invoice; canMutate: boolean; timeZone?: string | null; actions?: ReactNode }) {
+export function InvoiceView({ invoice, canMutate, timeZone = null, today = null, actions = null }: { invoice: Invoice; canMutate: boolean; timeZone?: string | null; today?: string | null; actions?: ReactNode }) {
   const orgId = useOrgId();
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
@@ -213,7 +213,7 @@ export function InvoiceView({ invoice, canMutate, timeZone = null, actions = nul
         <InvoiceActions />
         <DraftHeader />
         <div className={refreshing ? "opacity-50" : ""} aria-busy={refreshing} data-updating={refreshing || undefined}>
-          <InvoiceDocument invoice={invoice} timeZone={timeZone} />
+          <InvoiceDocument invoice={invoice} timeZone={timeZone} today={today} />
         </div>
       </div>
     </InvoiceContext.Provider>

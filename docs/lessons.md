@@ -191,3 +191,4 @@ heading against its cells; when a display bug is reported, search every screen f
 
 Account mail comes from `noreply@bygdell.solutions`; support mail from `support@bygdell.solutions`, which the owner routes to
 their inbox. A new kind of mail asks which address it is from before reusing the default.
+- **A status has one colour wherever it appears, chosen by meaning.** An overdue return follow-up was amber while the journal's overdue follow-up was red, because each screen picked its own. Use the tones and `dueState` in `lib/status.ts` (table: `docs/status-colours.md`); a test rejects raw colour classes.

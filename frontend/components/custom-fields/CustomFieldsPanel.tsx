@@ -83,13 +83,13 @@ export function CustomFieldsPanel(props: CustomFieldsPanelProps) {
           <dl className="grid max-w-xl grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
             {definitions.map((definition) => (
               <div key={definition.key} className="contents" data-testid={`cf-${definition.key}`}>
-                <dt data-required={definition.required || undefined} className={definition.required ? "after:ml-1 after:text-red-700 after:content-['*'] dark:after:text-red-300" : undefined}>
+                <dt data-required={definition.required || undefined} className={definition.required ? "after:ml-1 after:text-(--danger-text) after:content-['*']" : undefined}>
                   {definition.label}
                 </dt>
                 <dd>
                   <FieldValue shown={shownValue(definition, saved.get(definition.key))} />
                   {externalErrors[definition.key]?.map((message) => (
-                    <p key={message} role="alert" data-testid={`error-${definition.key}`} className="text-sm text-red-700 dark:text-red-300">
+                    <p key={message} role="alert" data-testid={`error-${definition.key}`} className="text-sm tone-danger tone-text">
                       {message}
                     </p>
                   ))}

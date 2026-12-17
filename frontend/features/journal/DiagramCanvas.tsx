@@ -105,7 +105,7 @@ export function DiagramCanvas(props: CanvasProps) {
   const illustration = illustrationOf(version);
   if (illustration === null) {
     return (
-      <div role="alert" data-testid="unsupported-diagram" className="rounded border border-amber-400 p-3 text-sm">
+      <div role="alert" data-testid="unsupported-diagram" className="tint tone-warning rounded p-3 text-sm">
         This entry was drawn on diagram version {version}, which this version of the application does not have, so its marks are not shown on a picture
         (they would land on the wrong place). The marks are listed below. Reload the page; if this stays, the application needs to be updated.
       </div>

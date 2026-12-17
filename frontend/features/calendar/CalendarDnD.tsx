@@ -230,7 +230,7 @@ export function CalendarDnD({
     <div ref={root} className="flex flex-col gap-2" data-testid="calendar-dnd">
       {children}
       {message && (
-        <p role={message.problem ? "alert" : "status"} data-testid="calendar-message" className={`text-sm ${message.problem ? "text-red-700" : "text-secondary"}`}>
+        <p role={message.problem ? "alert" : "status"} data-testid="calendar-message" className={`text-sm ${message.problem ? "tone-danger tone-text" : "text-secondary"}`}>
           {message.text}
         </p>
       )}

@@ -8,6 +8,7 @@ import { ListFilters } from "@/components/ui/ListFilters";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Pagination } from "@/components/ui/Pagination";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { YesNo } from "@/components/ui/YesNo";
 import { SortHeader } from "@/components/ui/SortHeader";
 import { ITEM_TYPES, ITEM_TYPE_LABELS } from "@/features/catalog/item-types";
 import { readActiveRole } from "@/lib/active-role";
@@ -134,7 +135,7 @@ export default async function CatalogPage({
                     </td>
                     <td className="py-1 pr-4" data-testid="current-discount">
                       {item.current_discount ? (
-                        <span className="text-red-700 dark:text-red-400">−{trimQuantity(item.current_discount.percent)}%</span>
+                        <span className="tone-success tone-text">−{trimQuantity(item.current_discount.percent)}%</span>
                       ) : (
                         "—"
                       )}
@@ -154,7 +155,7 @@ export default async function CatalogPage({
                       {item.current_price_inc_vat !== null && <DecimalText value={item.current_price_inc_vat} />}
                     </td>
                     <td className="py-1 pr-4" data-testid="item-tracks-stock">
-                      {item.track_stock ? <span className="badge tone-info">Yes</span> : <span className="text-zinc-500">No</span>}
+                      <YesNo yes={item.track_stock} />
                     </td>
                     <td className="py-1">
                       <StatusBadge active={item.active} />

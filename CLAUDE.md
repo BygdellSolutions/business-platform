@@ -582,6 +582,8 @@ Avoid:
 
 Comments should explain **why**, not restate obvious code.
 
+**Status colours:** every status, badge, notice or due/overdue date uses the tones in `frontend/lib/status.ts` and the table in `docs/status-colours.md` (dates through `dueState`). Never write a raw colour class; a test enforces it. Add any new state to that table.
+
 ---
 
 # Project documentation workflow
@@ -926,7 +928,6 @@ The goal is to evolve `business-platform` carefully from a small working applica
 ## 34. Working rules
 
 - Plan first for any non-trivial task (3+ steps or an architectural decision), and re-plan if something goes sideways.
-- Use subagents for research, exploration and parallel analysis to keep the main context clean.
 - After any correction from the project owner, add the pattern to `docs/lessons.md` and review that file at session start.
 - Commit messages state what changed and why. For bug fixes, note the before/after behavior.
 - Check in before anything costly or risky: a paid API call, a destructive Git operation, a release/publish step.

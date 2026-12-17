@@ -8,17 +8,11 @@ import { DecimalText } from "@/components/ui/DecimalText";
 import { Modal } from "@/components/ui/Modal";
 import { SortHeader } from "@/components/ui/SortHeader";
 import type { Incoming } from "@/lib/api/types";
+import { DELIVERY_STATES, DELIVERY_TONES } from "@/features/catalog/delivery-labels";
 import { trimQuantity } from "@/lib/decimal";
 import type { SortValue } from "@/lib/table-sort";
 import { formatDay } from "@/lib/timestamps";
 import { useSortedRows } from "@/lib/use-sorted-rows";
-
-const DELIVERY_STATES: Record<Incoming["state"], string> = {
-  expected: "Expected",
-  partially_received: "Partly received",
-  received: "Received",
-  cancelled: "Cancelled",
-};
 
 /** What each sortable column sorts by (display only). */
 const SORT_COLUMNS: Record<string, (r: Incoming) => SortValue> = {
@@ -84,7 +78,9 @@ export function SupplierDialogs({ orgId, deliveries, timeZone }: { orgId: string
                       <td className="py-1 pr-4 text-right" data-testid="delivery-unit-cost">
                         {row.unit_cost !== null && <DecimalText value={row.unit_cost} />}
                       </td>
-                      <td className="py-1">{DELIVERY_STATES[row.state]}</td>
+                      <td className="py-1">
+                        <span className={`badge ${DELIVERY_TONES[row.state]}`}>{DELIVERY_STATES[row.state]}</span>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

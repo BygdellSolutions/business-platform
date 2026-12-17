@@ -17,7 +17,7 @@ import { blankToNull, NO_PROBLEMS, problemsFrom, type Problems } from "@/lib/for
 
 const CONTROLS = ["invoice_date", "due_date", "description", "vat_exemption_reason", "vat_exchange_rate"] as const;
 const NOT_A_DATE = "Enter a date such as 2026-10-03.";
-const INPUT = "rounded border border-zinc-400 px-2 py-1 font-normal dark:bg-zinc-900 aria-[invalid=true]:border-red-600";
+const INPUT = "rounded border border-zinc-400 px-2 py-1 font-normal dark:bg-zinc-900 aria-[invalid=true]:border-(--danger)";
 
 /**
  * Editing a draft's header: invoice date, due date and description, and nothing else. Source

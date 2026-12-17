@@ -1,4 +1,5 @@
 import { DecimalText } from "@/components/ui/DecimalText";
+import { YesNo } from "@/components/ui/YesNo";
 import type { Shown } from "@/lib/custom-fields/model";
 
 /**
@@ -13,8 +14,9 @@ export function FieldValue({ shown }: { shown: Shown }) {
     case "number":
       return <DecimalText value={shown.text} />;
     case "text":
-    case "boolean":
       return <span>{shown.text}</span>;
+    case "boolean":
+      return <YesNo yes={shown.text === "Yes"} />;
     case "target":
       return (
         <span>

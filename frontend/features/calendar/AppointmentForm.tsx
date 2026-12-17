@@ -13,6 +13,7 @@ import { FieldShell, SelectField, TextAreaField, TextField } from "@/components/
 import { Notice } from "@/components/ui/Notice";
 import { itemSearch } from "@/features/catalog/item-picker";
 import { customerSearch } from "@/features/customers/customer-picker";
+import { TransactionStatusBadge } from "@/features/transactions/TransactionStatusBadge";
 import { apiFetch } from "@/lib/api/client";
 import type { Appointment, AppointmentCreate, AppointmentUpdate, Colleague, Horse, OrderUpdateResult } from "@/lib/api/types";
 import { calendarHref, isDone } from "@/features/calendar/Calendar";
@@ -342,7 +343,7 @@ export function AppointmentForm({
         <TextAreaField label="Notes" name="notes" rows={4} value={state.notes} onChange={(value) => set("notes", value)} error={problems.byField.notes} />
         <ErrorSummary messages={[...local, ...(error?.kind === "validation" ? problems.general : [])]} />
         {stale && (
-          <div role="alert" data-testid="stale" className="flex flex-col gap-2 rounded border border-amber-400 p-3 text-sm">
+          <div role="alert" data-testid="stale" className="flex flex-col gap-2 tint tone-warning rounded p-3 text-sm">
             <p>This appointment was changed somewhere else, so nothing was saved. Reload to see the latest version (your unsaved changes here are lost).</p>
             <div>
               <Button type="button" onClick={() => router.refresh()}>
@@ -373,9 +374,11 @@ export function AppointmentForm({
                 <Link href={`/o/${orgId}/transactions/${record.order_id}`} className="badge tone-primary !px-3 !py-1 !text-sm after:ml-1.5 after:content-['→']" data-testid="appointment-order-link">
                   Order {record.order_number}
                 </Link>
-                <span className="text-zinc-500" data-testid="appointment-order-status">
-                  {record.order_status === "draft" ? "draft" : record.order_status}
-                </span>
+                {record.order_status && (
+                  <span data-testid="appointment-order-status">
+                    <TransactionStatusBadge status={record.order_status} />
+                  </span>
+                )}
               </p>
               <div className="flex flex-wrap items-center gap-3">
                 <Button type="button" disabled={pending || dirty || record.order_status !== "draft"} onClick={() => void updateOrder(record)} data-testid="update-order">

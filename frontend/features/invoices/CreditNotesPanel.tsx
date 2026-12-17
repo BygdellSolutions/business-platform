@@ -126,7 +126,7 @@ export function CreditNotesPanel({
     <section id="credit-notes" aria-label="Credit notes" data-testid="credit-notes" className={bare ? "flex flex-col gap-3" : "panel flex max-w-4xl flex-col gap-3"}>
       {!bare && <h2 className="text-lg font-semibold">Credit notes</h2>}
       {created && (
-        <p role="status" data-testid="credit-created" className="text-sm text-green-800 dark:text-green-300">
+        <p role="status" data-testid="credit-created" className="text-sm tone-success tone-text">
           Credit note {created} created.
         </p>
       )}
@@ -231,7 +231,7 @@ export function CreditNotesPanel({
                           aria-invalid={problem !== null}
                         />
                         {problem && (
-                          <span className="block max-w-xs text-left text-xs text-red-700 dark:text-red-300" data-testid="credit-line-error">
+                          <span className="block max-w-xs text-left text-xs tone-danger tone-text" data-testid="credit-line-error">
                             {problem}
                           </span>
                         )}

@@ -1,12 +1,15 @@
+import type { ReactNode } from "react";
+
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
+import { YesNo } from "@/components/ui/YesNo";
 import type { HistoryChange, HistoryEvent } from "@/lib/api/types";
 import { ENTITY_LABELS, FIELD_LABELS, REFERENCE_FIELDS, actionLabel } from "@/lib/history-labels";
 import type { RecordHistoryData } from "@/lib/history-server";
 import { formatTimestamp } from "@/lib/timestamps";
 
-function shown(field: string, value: HistoryChange["from"], names: Record<string, string>): string {
+function shown(field: string, value: HistoryChange["from"], names: Record<string, string>): ReactNode {
   if (value === null) return "—";
-  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "boolean") return <YesNo yes={value} />;
   if (REFERENCE_FIELDS[field] && typeof value === "string") return names[value] ?? "a record that no longer exists";
   return String(value);
 }

@@ -83,6 +83,7 @@ export default async function InvoicePage({
         invoice={invoice}
         canMutate={canMutateInvoices(role)}
         timeZone={organization.timezone}
+        today={organization.today}
         actions={
           emailDraft !== null ? (
             <InvoiceDialogs

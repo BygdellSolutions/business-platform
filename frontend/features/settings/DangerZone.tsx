@@ -39,8 +39,8 @@ export function DangerZone({
   const owners = members.filter((member) => member.role === "owner").length;
   const soleOwner = isOwner && owners <= 1;
   return (
-    <section aria-label="Danger zone" data-testid="danger-zone" className="flex max-w-xl flex-col gap-5 rounded-xl border-2 border-red-600 bg-panel p-5">
-      <h2 className="text-lg font-semibold text-red-700 dark:text-red-400">Danger zone</h2>
+    <section aria-label="Danger zone" data-testid="danger-zone" className="flex max-w-xl flex-col gap-5 rounded-xl border-2 border-(--danger) bg-panel p-5">
+      <h2 className="text-lg font-semibold tone-danger tone-text">Danger zone</h2>
       {transferred && <Notice testId="transferred">Ownership transferred. You are now an admin.</Notice>}
       <LeaveSection soleOwner={soleOwner} passwordChecked={passwordChecked} />
       {isOwner && <TransferSection members={members.filter((member) => !member.is_you && member.role !== "owner")} passwordChecked={passwordChecked} onTransferred={() => setTransferred(true)} />}
@@ -99,7 +99,7 @@ function PasswordField({ value, onChange, checked, name }: { value: string; onCh
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-2 border-t border-red-200 pt-4 first-of-type:border-t-0 first-of-type:pt-0 dark:border-red-900">
+    <div className="flex flex-col gap-2 border-t border-(--danger)/30 pt-4 first-of-type:border-t-0 first-of-type:pt-0">
       <h3 className="font-medium">{title}</h3>
       {children}
     </div>
@@ -268,7 +268,7 @@ function DeleteSection({ organizationName, passwordChecked, copyMade }: { organi
     <Part title="Delete organization">
       <form onSubmit={submit} className="flex flex-col gap-2" aria-label="Delete organization">
         <div className="text-sm" data-testid="delete-warning">
-          <p className="font-semibold text-red-700 dark:text-red-400">This permanently deletes the organization and ALL of its data.</p>
+          <p className="font-semibold tone-danger tone-text">This permanently deletes the organization and ALL of its data.</p>
           <p>
             Customers, horses, the catalog, orders, issued invoices and their PDFs, history, settings and every member&apos;s access are
             removed for good. It cannot be undone, and nobody can restore it from the app.

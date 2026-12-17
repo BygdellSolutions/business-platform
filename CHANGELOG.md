@@ -5,10 +5,12 @@ All notable changes to `business-platform` will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- Status colours now match everywhere: an invoice's return follow-up whose date has passed reads "Follow-up overdue" in red (it was amber "due"), a return case shows the same overdue/due badge, a journal entry's Draft/Finalized are badges, and Invoice draft, Waiting for delivery and Refund due use the same tones as their twins. Screens no longer write raw colours. Return, delivery, appointment, invitation and journal states are badges too, and an unpaid invoice past its due date shows a red Overdue badge. Yes/No values (Tracks stock, F-tax, custom yes/no fields, record history) are green/grey badges like Active/Inactive.
 - The weekly restore drill passes again: its synthetic owner now has the second factor that production requires (backup and restore were not at fault).
 - An owner or admin can finalize a journal draft that someone else last edited (it failed with a server error).
 
 ### Added
+- Status-colour standard: `docs/status-colours.md` (one meaning per tone, every status listed), `lib/status.ts` (`TONE`, `dueState`) and a test that fails on a raw colour class.
 - Follow-ups list: **Write entry** opens a new journal entry for that horse, and **Done** takes a follow-up off the list without one (also before its date). An empty, untouched entry no longer counts as having followed up.
 - Follow-ups page (Equine) and a dashboard count: every horse's journal follow-up date in one list, marked overdue, today, within 7 days or upcoming. A journal entry for a visit on or after the date takes the horse off the list, and a newer follow-up date replaces the old one; inactive horses are left out.
 - "Forgot password?" on the sign-in page: an emailed, single-use link (30 minutes) to choose a new password, with the same answer whether or not the address has an account, limits per address and per source, and a "your password was changed" notice. Needs a running job worker (`deploy/coolify/worker.yml`) to send anything.

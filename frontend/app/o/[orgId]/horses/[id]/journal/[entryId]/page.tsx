@@ -34,7 +34,7 @@ export default async function JournalEntryPage({ params }: { params: Promise<{ o
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-[28px] leading-tight font-semibold tracking-tight">
           Journal entry no. {entry.number}: {horse.name}
-          {entry.status === "draft" && <span className="ml-2 rounded bg-amber-100 px-2 text-sm font-normal text-amber-900">Draft</span>}
+          {entry.status === "draft" && <span className="badge tone-warning ml-2 align-middle">Draft</span>}
         </h1>
         <Link href={`${base}/journal`} className={SECONDARY_LINK}>
           All entries

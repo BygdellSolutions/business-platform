@@ -93,7 +93,7 @@ export function HorseDocuments({ horseId, documents, canWrite, timeZone, bare = 
         </form>
       )}
       {problem && (
-        <p role="alert" className="text-sm text-red-700" data-testid="document-problem">
+        <p role="alert" className="text-sm tone-danger tone-text" data-testid="document-problem">
           {problem}
         </p>
       )}

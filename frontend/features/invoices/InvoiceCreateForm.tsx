@@ -19,7 +19,7 @@ import { useMutation } from "@/lib/forms";
 import { SortHeader } from "@/components/ui/SortHeader";
 import type { TableSort } from "@/lib/table-sort";
 
-const INPUT = "rounded border border-zinc-400 px-2 py-1 font-normal dark:bg-zinc-900 aria-[invalid=true]:border-red-600";
+const INPUT = "rounded border border-zinc-400 px-2 py-1 font-normal dark:bg-zinc-900 aria-[invalid=true]:border-(--danger)";
 const NOT_A_DATE = "Enter a date such as 2026-10-03.";
 
 /**

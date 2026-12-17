@@ -90,7 +90,7 @@ export function LineRow({ line, ordinal }: { line: TransactionLine; ordinal: num
           </span>
         )}
         {shortage && (
-          <span className="block text-xs text-amber-800 dark:text-amber-300" data-testid="stock-warning">
+          <span className="block text-xs tone-warning tone-text" data-testid="stock-warning">
             In stock for this line: {trimQuantity(shortage.available)} of {trimQuantity(shortage.requested)}
             {shortage.allocated !== "0.000" && ` (${trimQuantity(shortage.allocated)} on other drafts)`}. {trimQuantity(shortage.shortage)} will be backordered at
             completion.

@@ -14,6 +14,7 @@ import type { Organization, OrganizationUpdate, ProfileField } from "@/lib/api/t
 import { blankToNull, problemsFrom, useMutation } from "@/lib/forms";
 import { PROFILE_FIELDS, PROFILE_LABELS, profileChanges, profileState, type ProfileState } from "@/lib/profile";
 
+import { YesNo } from "@/components/ui/YesNo";
 import { SELLER_CONTROLS, SellerFields, sellerChanges, sellerRows, sellerState, type SellerState } from "./SellerFields";
 
 const CONTROLS = ["name", "legal_name", "default_currency", "timezone", ...PROFILE_CONTROLS, ...SELLER_CONTROLS] as const;
@@ -50,7 +51,7 @@ function ReadOnlySettings({ organization }: { organization: Organization }) {
         {rows.map(([name, label, value]) => (
           <div key={name} className="contents">
             <dt className="font-medium">{label}</dt>
-            <dd data-testid={`setting-${name}`}>{value ?? <span className="text-zinc-500">Not set</span>}</dd>
+            <dd data-testid={`setting-${name}`}>{value === null ? <span className="text-zinc-500">Not set</span> : name === "approved_for_f_tax" ? <YesNo yes={value === "Yes"} /> : value}</dd>
           </div>
         ))}
       </dl>

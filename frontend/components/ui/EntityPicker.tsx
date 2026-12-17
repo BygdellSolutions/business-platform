@@ -53,7 +53,7 @@ function searchIdOf(search: object): number {
   return id;
 }
 
-const CONTROL = "w-full rounded border border-zinc-400 px-2 py-1 dark:bg-zinc-900 aria-[invalid=true]:border-red-600";
+const CONTROL = "w-full rounded border border-zinc-400 px-2 py-1 dark:bg-zinc-900 aria-[invalid=true]:border-(--danger)";
 
 function display(entity: PickerEntity | null): string {
   if (entity === null) return "";
@@ -250,7 +250,7 @@ export function EntityPicker({
                 </p>
               )}
               {current?.status === "error" && (
-                <div role="alert" data-testid="picker-error" className="flex items-center gap-2 px-2 py-1 text-sm text-red-700 dark:text-red-300">
+                <div role="alert" data-testid="picker-error" className="flex items-center gap-2 px-2 py-1 text-sm tone-danger tone-text">
                   <span>{current.message}</span>
                   <button
                     type="button"

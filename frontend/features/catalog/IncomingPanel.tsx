@@ -15,6 +15,7 @@ import { SupplierName } from "@/features/suppliers/SupplierName";
 import { supplierSearch } from "@/features/suppliers/supplier-picker";
 import { apiFetch } from "@/lib/api/client";
 import type { Incoming } from "@/lib/api/types";
+import { DELIVERY_STATES, DELIVERY_TONES } from "@/features/catalog/delivery-labels";
 import { blankToNull, problemsFrom, useMutation } from "@/lib/forms";
 import { trimQuantity } from "@/lib/decimal";
 import { formatDay } from "@/lib/timestamps";
@@ -47,13 +48,6 @@ const DATE =
 
 const isOpen = (row: Incoming) =>
   row.state === "expected" || row.state === "partially_received";
-
-const STATES: Record<Incoming["state"], string> = {
-  expected: "Expected",
-  partially_received: "Partly received",
-  received: "Received",
-  cancelled: "Cancelled",
-};
 
 /**
  * Stock on its way for one product: what was ordered, from whom and when it is expected. Incoming is never on hand:
@@ -236,7 +230,9 @@ export function IncomingPanel({
                       <DecimalText value={row.unit_cost} />
                     )}
                   </td>
-                  <td className="py-1 pr-4">{STATES[row.state]}</td>
+                  <td className="py-1 pr-4">
+                    <span className={`badge ${DELIVERY_TONES[row.state]}`}>{DELIVERY_STATES[row.state]}</span>
+                  </td>
                   {canWrite && (
                     <td className="py-1">
                       {editing?.id === row.id ? (

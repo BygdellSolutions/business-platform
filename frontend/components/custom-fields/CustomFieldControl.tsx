@@ -5,7 +5,7 @@ import { DecimalField, FieldShell, SelectField, TextField } from "@/components/u
 import type { Draft, RefDraft } from "@/lib/custom-fields/model";
 import type { Definition } from "@/lib/custom-fields/types";
 
-const CONTROL = "rounded border border-zinc-400 px-2 py-1 dark:bg-zinc-900 aria-[invalid=true]:border-red-600";
+const CONTROL = "rounded border border-zinc-400 px-2 py-1 dark:bg-zinc-900 aria-[invalid=true]:border-(--danger)";
 const NOT_SET = { value: "", label: "Not set" };
 
 /**

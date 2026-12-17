@@ -257,8 +257,8 @@ function TimeGrid(props: CalendarProps & { columns: Column[]; clashes: Set<strin
                 />
               ))}
             {nowShown && column.day === now.day && (
-              <div className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-red-600" style={{ top: px(now.minutes) }} data-testid="now-line" aria-hidden>
-                <span className="absolute -top-[5px] -left-1 size-2 rounded-full bg-red-600" />
+              <div className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-(--danger)" style={{ top: px(now.minutes) }} data-testid="now-line" aria-hidden>
+                <span className="absolute -top-[5px] -left-1 size-2 rounded-full bg-(--danger)" />
               </div>
             )}
             {blocks.map(({ item, top, height, lane, lanes }) => (
@@ -298,7 +298,7 @@ function Block({
   return (
     <Link
       href={`/o/${orgId}/calendar/${appointment.id}`}
-      className={`${toneOf({ people }, appointment.practitioner_user_id)} tint absolute overflow-hidden rounded px-1.5 py-0.5 text-xs leading-tight hover:brightness-95 ${clash ? "ring-2 ring-red-600" : ""} ${done ? "opacity-60" : ""}`}
+      className={`${toneOf({ people }, appointment.practitioner_user_id)} tint absolute overflow-hidden rounded px-1.5 py-0.5 text-xs leading-tight hover:brightness-95 ${clash ? "ring-2 ring-(--danger)" : ""} ${done ? "opacity-60" : ""}`}
       style={{ top, height, left: `calc(${(lane / lanes) * 100}% + 2px)`, width: `calc(${100 / lanes}% - 4px)`, color: "var(--tone-text)", touchAction: movable ? "none" : undefined }}
       title={clash ? "Overlaps another booking of the same person" : done ? DONE_HINT : undefined}
       draggable={false}
@@ -378,7 +378,7 @@ function MonthGrid(props: CalendarProps & { link: (view: CalendarView, day: stri
                   <li key={appointment.id}>
                     <Link
                       href={`/o/${orgId}/calendar/${appointment.id}`}
-                      className={`${toneOf({ people }, appointment.practitioner_user_id)} tint relative block truncate rounded px-1 text-xs ${clashes.has(appointment.id) ? "ring-1 ring-red-600" : ""} ${done ? "opacity-60" : ""}`}
+                      className={`${toneOf({ people }, appointment.practitioner_user_id)} tint relative block truncate rounded px-1 text-xs ${clashes.has(appointment.id) ? "ring-1 ring-(--danger)" : ""} ${done ? "opacity-60" : ""}`}
                       style={{ color: "var(--tone-text)", touchAction: props.canWrite ? "none" : undefined }}
                       title={[appointment.title, horsesOf(appointment), done ? DONE_HINT : ""].filter(Boolean).join(" · ")}
                       draggable={false}

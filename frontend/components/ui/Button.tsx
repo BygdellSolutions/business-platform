@@ -6,7 +6,7 @@ const BASE =
 export const BUTTON_VARIANTS = {
   primary: `${BASE} bg-accent text-white shadow-xs hover:bg-accent-hover`,
   secondary: `${BASE} border border-border-strong bg-panel text-foreground hover:bg-surface-hover`,
-  danger: `${BASE} bg-red-700 text-white shadow-xs hover:bg-red-800`,
+  danger: `${BASE} bg-(--danger-text) text-white shadow-xs hover:brightness-90`,
   // Between primary and secondary: a soft accent tint and a thin accent edge, so a button among plain content (the invoice's action row)
   // is seen as something to press without competing with the page's one main action.
   tonal: `${BASE} border border-accent/35 bg-accent-soft text-foreground shadow-xs hover:border-accent/60 hover:bg-accent/20`,

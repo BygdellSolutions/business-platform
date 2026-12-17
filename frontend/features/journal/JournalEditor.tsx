@@ -303,7 +303,7 @@ export function JournalEditor({ entry, autosaveMs = AUTOSAVE_MS }: { entry: Jour
 
       <ErrorSummary messages={error?.kind === "validation" ? problems.general : []} />
       {stale && (
-        <div role="alert" data-testid="stale" className="flex flex-col gap-2 rounded border border-amber-400 p-3 text-sm">
+        <div role="alert" data-testid="stale" className="flex flex-col gap-2 tint tone-warning rounded p-3 text-sm">
           <p>This entry was changed somewhere else, so nothing was saved. Reload to see the latest version (your unsaved changes here are lost).</p>
           <div>
             <Button type="button" onClick={() => router.refresh()}>
@@ -341,7 +341,7 @@ export function JournalEditor({ entry, autosaveMs = AUTOSAVE_MS }: { entry: Jour
           onConfirm={() => void deleteDraft()}
           testId="delete-draft"
         />
-        <span role="status" aria-live="polite" data-testid="save-status" className={dirty ? "text-sm font-medium text-amber-700" : "text-sm text-zinc-500"}>
+        <span role="status" aria-live="polite" data-testid="save-status" className={dirty ? "text-sm font-medium tone-warning tone-text" : "text-sm text-zinc-500"}>
           {status}
         </span>
         {autosaveMs !== null && !cannotSucceed && (

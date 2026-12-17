@@ -26,7 +26,7 @@ export interface ControlA11y {
   "aria-describedby": string | undefined;
 }
 
-const CONTROL = "rounded border border-zinc-400 px-2 py-1 dark:bg-zinc-900 aria-[invalid=true]:border-red-600";
+const CONTROL = "rounded border border-zinc-400 px-2 py-1 dark:bg-zinc-900 aria-[invalid=true]:border-(--danger)";
 
 /** Label, hint and error around one control (also used by the entity picker). */
 export function FieldShell({ label, name, error, hint, disabled, required, children, inline = false }: FieldProps & { children: (a11y: ControlA11y) => ReactNode; inline?: boolean }) {
@@ -43,7 +43,7 @@ export function FieldShell({ label, name, error, hint, disabled, required, child
         </label>
       ) : (
         <>
-          <label htmlFor={id} data-required={required || undefined} className={`text-sm font-medium ${required ? "after:ml-1 after:text-red-700 after:content-['*'] dark:after:text-red-300" : ""}`}>
+          <label htmlFor={id} data-required={required || undefined} className={`text-sm font-medium ${required ? "after:ml-1 after:text-(--danger-text) after:content-['*']" : ""}`}>
             {label}
           </label>
           {control}
@@ -55,7 +55,7 @@ export function FieldShell({ label, name, error, hint, disabled, required, child
         </p>
       )}
       {hasError && (
-        <p id={`${id}-error`} data-testid={`error-${name}`} className="text-sm text-red-700 dark:text-red-300">
+        <p id={`${id}-error`} data-testid={`error-${name}`} className="text-sm tone-danger tone-text">
           {error.join(" ")}
         </p>
       )}

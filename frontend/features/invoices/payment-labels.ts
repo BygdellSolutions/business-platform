@@ -7,6 +7,15 @@ export const PAYMENT_STATES: Record<NonNullable<Invoice["payment_status"]>, stri
   paid: "Paid",
 };
 
+/** The badge tone of each return state: waiting on us (amber), approved and about to be credited (blue), done (green), turned down (grey). */
+export const RETURN_TONES: Record<ReturnState, string> = {
+  requested: "tone-warning",
+  goods_received: "tone-warning",
+  approved: "tone-info",
+  rejected: "tone-neutral",
+  credited: "tone-success",
+};
+
 export const RETURN_STATES: Record<ReturnState, string> = {
   requested: "Requested",
   goods_received: "Goods received",
