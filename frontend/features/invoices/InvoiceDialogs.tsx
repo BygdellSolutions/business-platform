@@ -8,7 +8,7 @@ import { CreditNotesPanel } from "@/features/invoices/CreditNotesPanel";
 import { EmailInvoicePanel } from "@/features/invoices/EmailInvoicePanel";
 import { PaymentsPanel } from "@/features/invoices/PaymentsPanel";
 import { ReturnsPanel } from "@/features/invoices/ReturnsPanel";
-import type { Invoice, InvoiceEmailDraft, InvoiceEmailLog } from "@/lib/api/types";
+import type { Invoice, InvoiceEmailDraft, InvoiceEmailLog, ReminderDraft } from "@/lib/api/types";
 
 const ZERO = /^0*(?:\.0*)?$/;
 
@@ -24,6 +24,7 @@ export function InvoiceDialogs({
   invoice,
   canMutate,
   emailDraft,
+  reminderDraft,
   emails,
   today,
   timeZone,
@@ -32,6 +33,7 @@ export function InvoiceDialogs({
   invoice: Invoice;
   canMutate: boolean;
   emailDraft: InvoiceEmailDraft;
+  reminderDraft?: ReminderDraft | null;
   emails: InvoiceEmailLog[];
   today: string;
   timeZone: string | null;
@@ -78,7 +80,7 @@ export function InvoiceDialogs({
         </Button>
       )}
       <Modal open={open === "email"} onClose={close} title="Send invoice by email" testId="email-dialog">
-        <EmailInvoicePanel key={`email-${invoice.id}`} invoiceId={invoice.id} draft={emailDraft} canSend={canMutate} emails={emails} timeZone={timeZone} bare />
+        <EmailInvoicePanel key={`email-${invoice.id}`} invoiceId={invoice.id} draft={emailDraft} reminder={owesPayment ? (reminderDraft ?? undefined) : undefined} currency={invoice.currency} today={today} canSend={canMutate} emails={emails} timeZone={timeZone} bare />
       </Modal>
       <Modal open={open === "payment"} onClose={close} title={paymentLabel} testId="payments-dialog">
         <PaymentsPanel key={`payments-${invoice.id}-${invoice.payments.length}-${invoice.credit_notes.length}`} invoice={invoice} canRecord={canMutate} today={today} timeZone={timeZone} bare />

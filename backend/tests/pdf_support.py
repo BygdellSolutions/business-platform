@@ -77,7 +77,7 @@ def field(label: str, text: str) -> PdfField:
 
 
 FOOTER = re.compile(r"Invoice[^·]{1,40}·Page\d+of\d+")
-TABLE_HEAD = "DescriptionQtyUnitUnitpriceVAT%NetVATGross"
+TABLE_HEAD = "DescriptionQtyUnitpriceVAT%NetVATGross"
 
 
 def running_text(data: bytes) -> str:

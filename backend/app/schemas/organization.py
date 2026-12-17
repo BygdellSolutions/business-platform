@@ -1,4 +1,5 @@
 import uuid
+from decimal import Decimal
 from datetime import date, datetime
 from typing import Annotated, Literal
 
@@ -7,6 +8,7 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Fie
 from app.core import message_templates
 from app.core.org_time import is_known_zone
 
+from app.schemas.money import MoneyIn, MoneyOut
 from app.schemas.profile import CurrencyCode, ProfileIn, ProfileRead, optional_text
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
@@ -58,6 +60,10 @@ def _template(single_line: bool):
 InvoiceEmailSubject = Annotated[optional_text(200), AfterValidator(_template(True))]
 InvoiceEmailMessage = Annotated[optional_text(2000), AfterValidator(_template(False))]
 PaymentTermsDays = Annotated[int, Field(ge=0, le=365)]
+# The legal maximum of a reminder fee in Sweden is 60 SEK (lagen om ersättning för inkassokostnader).
+MAX_REMINDER_FEE = 60
+ReminderDays = Annotated[int, Field(ge=1, le=90)]
+ReminderFee = Annotated[MoneyIn, Field(le=MAX_REMINDER_FEE)]
 DocumentLanguage = Literal["sv", "en"]
 
 # There is no organization_id field anywhere: the organization is always the active one.
@@ -104,8 +110,10 @@ class OrganizationUpdate(ProfileIn):
     document_language: DocumentLanguage | None = None
     invoice_email_subject: InvoiceEmailSubject = None
     invoice_email_message: InvoiceEmailMessage = None
+    reminder_fee: ReminderFee | None = None
+    reminder_days: ReminderDays | None = None
 
-    @field_validator("name", "default_currency")
+    @field_validator("name", "default_currency", "reminder_fee", "reminder_days")
     @classmethod
     def not_null(cls, value):
         # Runs only for fields that were sent.
@@ -153,6 +161,8 @@ class OrganizationRead(ProfileRead):
     document_language: str | None
     invoice_email_subject: str | None = None
     invoice_email_message: str | None = None
+    reminder_fee: MoneyOut = Decimal("0.00")
+    reminder_days: int = 10
     has_logo: bool = False  # the picture itself is read from GET /api/organization/logo
     # The organization's current date in its time zone (UTC when none is set): the default for new dates.
     today: date

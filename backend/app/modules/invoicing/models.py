@@ -358,6 +358,7 @@ class InvoiceEmail(TenantOwned, Authored, Base):
         ),
         CheckConstraint("status IN ('sent', 'queued', 'failed')", name="ck_invoice_emails_status"),
         CheckConstraint("pdf_sha256 ~ '^[0-9a-f]{64}$'", name="ck_invoice_emails_hash_shape"),
+        CheckConstraint("reminder_fee IS NULL OR (reminder_due_date IS NOT NULL AND reminder_fee >= 0)", name="ck_invoice_emails_reminder_fee"),
         Index("ix_invoice_emails_invoice", "organization_id", "invoice_id", "created_at"),
         Index("ix_invoice_emails_organization_created", "organization_id", "created_at"),
     )
@@ -371,6 +372,9 @@ class InvoiceEmail(TenantOwned, Authored, Base):
     pdf_sha256: Mapped[str] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(10))
     error: Mapped[str | None] = mapped_column(String(32))
+    # A payment reminder carries the new date to pay by (and the fee it asked for); an ordinary invoice email has neither.
+    reminder_due_date: Mapped[date | None] = mapped_column(Date)
+    reminder_fee: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
 
 
 class ReceiptEmail(TenantOwned, Authored, Base):

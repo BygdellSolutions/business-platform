@@ -1,10 +1,10 @@
-import { SelectField, TextField } from "@/components/ui/Field";
+import { DecimalField, SelectField, TextField } from "@/components/ui/Field";
 import type { FieldErrors } from "@/lib/api/errors";
 import type { DocumentLanguage, Organization, OrganizationUpdate, SellerTextField } from "@/lib/api/types";
 import { blankToNull } from "@/lib/forms";
 
 export const SELLER_TEXT_FIELDS: readonly SellerTextField[] = ["phone", "email", "registered_office", "website", "bankgiro", "plusgiro", "iban", "bic"];
-export const SELLER_CONTROLS = [...SELLER_TEXT_FIELDS, "payment_terms_days", "approved_for_f_tax", "document_language"] as const;
+export const SELLER_CONTROLS = [...SELLER_TEXT_FIELDS, "payment_terms_days", "reminder_fee", "reminder_days", "approved_for_f_tax", "document_language"] as const;
 
 export const SELLER_LABELS: Record<SellerTextField, string> = {
   phone: "Phone",
@@ -26,6 +26,8 @@ const HINTS: Partial<Record<SellerTextField, string>> = {
 export interface SellerState {
   text: Record<SellerTextField, string>;
   payment_terms_days: string;
+  reminder_fee: string;
+  reminder_days: string;
   approved_for_f_tax: "" | "yes" | "no";
   document_language: "" | DocumentLanguage;
 }
@@ -34,6 +36,8 @@ export function sellerState(organization: Organization): SellerState {
   return {
     text: Object.fromEntries(SELLER_TEXT_FIELDS.map((field) => [field, organization[field] ?? ""])) as Record<SellerTextField, string>,
     payment_terms_days: organization.payment_terms_days === null ? "" : String(organization.payment_terms_days),
+    reminder_fee: organization.reminder_fee,
+    reminder_days: String(organization.reminder_days),
     approved_for_f_tax: organization.approved_for_f_tax === null ? "" : organization.approved_for_f_tax ? "yes" : "no",
     document_language: organization.document_language ?? "",
   };
@@ -50,6 +54,9 @@ export function sellerChanges(state: SellerState, record: Organization): Organiz
   const days = state.payment_terms_days.trim();
   const daysValue = days === "" ? null : /^\d+$/.test(days) ? Number.parseInt(days, 10) : (days as unknown as number);
   if (daysValue !== record.payment_terms_days) body.payment_terms_days = daysValue;
+  if (state.reminder_fee.trim() !== record.reminder_fee) body.reminder_fee = state.reminder_fee.trim(); // a decimal string; the backend checks 0 to 60
+  const reminderDays = state.reminder_days.trim();
+  if (reminderDays !== String(record.reminder_days)) body.reminder_days = /^\d+$/.test(reminderDays) ? Number.parseInt(reminderDays, 10) : (reminderDays as unknown as number); // typed text goes as is: the backend says what is wrong
   const fTax = state.approved_for_f_tax === "" ? null : state.approved_for_f_tax === "yes";
   if (fTax !== record.approved_for_f_tax) body.approved_for_f_tax = fTax;
   const language = state.document_language === "" ? null : state.document_language;
@@ -75,6 +82,23 @@ export function SellerFields({ state, onChange, errors }: { state: SellerState; 
           error={errors.payment_terms_days}
           hint="An invoice created without a due date is due this many days after its invoice date."
           autoComplete="off"
+        />
+        <TextField
+          label="Payment reminder: days to pay (1 – 90)"
+          name="reminder_days"
+          value={state.reminder_days}
+          onChange={(value) => onChange({ ...state, reminder_days: value })}
+          error={errors.reminder_days}
+          hint="A reminder starts with a new date this many days from today, for example 10, 20 or 30. The date can be changed on each reminder."
+          autoComplete="off"
+        />
+        <DecimalField
+          label="Payment reminder fee (0 – 60)"
+          name="reminder_fee"
+          value={state.reminder_fee}
+          onChange={(value) => onChange({ ...state, reminder_fee: value })}
+          error={errors.reminder_fee}
+          hint="What a payment reminder charges. Set it between 0 (no fee) and 60 kr, the legal maximum in Sweden. A reminder starts with this and can ask for less, never more."
         />
         <SelectField
           label="Approved for F-tax (F-skatt)"

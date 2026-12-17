@@ -44,6 +44,8 @@ function organization(overrides: Partial<Organization> = {}): Organization {
     document_language: null,
     invoice_email_subject: null,
     invoice_email_message: null,
+    reminder_fee: "0.00",
+    reminder_days: 10,
     ...overrides,
   };
 }

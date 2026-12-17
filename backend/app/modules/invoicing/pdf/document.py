@@ -219,7 +219,7 @@ def iter_strings(document: PdfDocument):
     if document.receipt is not None:
         yield from (document.receipt.paid_on, document.receipt.method)
         for entry in document.receipt.later:
-            yield from (entry.description, entry.unit, entry.ordered, entry.handed_over, entry.later)
+            yield from (entry.description, entry.ordered, entry.handed_over, entry.later)
     for column in document.issuer_footer:
         yield from column
     if document.payment is not None:
@@ -236,7 +236,7 @@ def iter_strings(document: PdfDocument):
             yield field.label
             yield field.text
     for line in document.lines:
-        yield from (line.position, line.description, line.unit, line.quantity, line.unit_price, line.vat_rate, line.net, line.vat, line.gross)
+        yield from (line.position, line.description, line.quantity, line.unit_price, line.vat_rate, line.net, line.vat, line.gross)
         yield from line.notes
         for field in line.fields:
             yield field.label

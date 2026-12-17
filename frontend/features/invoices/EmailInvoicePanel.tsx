@@ -7,13 +7,14 @@ import { useOrgId } from "@/components/shell/org-context";
 import { Button } from "@/components/ui/Button";
 import { ErrorSummary } from "@/components/ui/ErrorSummary";
 import { Notice } from "@/components/ui/Notice";
-import { TextAreaField, TextField } from "@/components/ui/Field";
+import { DecimalField, TextAreaField, TextField } from "@/components/ui/Field";
 import { apiFetch } from "@/lib/api/client";
-import type { InvoiceEmailDraft, InvoiceEmailLog } from "@/lib/api/types";
+import type { InvoiceEmailDraft, InvoiceEmailLog, ReminderDraft } from "@/lib/api/types";
 import { problemsFrom, useMutation } from "@/lib/forms";
 import { formatDay } from "@/lib/timestamps";
 
-const CONTROLS = ["to", "subject", "note"] as const;
+const CONTROLS = ["to", "subject", "note", "reminder_due_date", "reminder_fee"] as const;
+const DATE = "rounded border border-zinc-400 px-2 py-1 font-normal dark:bg-zinc-900";
 
 /** What a failed attempt means to the person, in plain words (the code is the backend's short word, never the provider's text). */
 export function failureText(code: string | null): string {
@@ -44,6 +45,9 @@ export function EmailInvoicePanel({
   emails,
   timeZone,
   bare = false,
+  reminder,
+  currency,
+  today,
 }: {
   /** The invoice's id, or (for a receipt) the id of the order that was paid at the counter. */
   invoiceId: string;
@@ -54,6 +58,10 @@ export function EmailInvoicePanel({
   timeZone: string | null;
   /** Shown inside a pop-up window, which has the title and the frame already. */
   bare?: boolean;
+  /** A payment reminder (the same invoice again, with a new date to pay by and a fee) instead of the first email. */
+  reminder?: ReminderDraft;
+  currency?: string;
+  today?: string;
 }) {
   const orgId = useOrgId();
   const router = useRouter();
@@ -63,15 +71,26 @@ export function EmailInvoicePanel({
   const [to, setTo] = useState(draft.to);
   const [subject, setSubject] = useState(draft.subject);
   const [note, setNote] = useState(draft.message);
+  const [asReminder, setAsReminder] = useState(false);
+  const isReminder = asReminder && reminder !== undefined;
+  const [dueDate, setDueDate] = useState(reminder?.due_date ?? "");
+  const [fee, setFee] = useState(reminder?.fee ?? "0.00");
   const [result, setResult] = useState<InvoiceEmailLog | null>(null);
   const problems = problemsFrom(error, CONTROLS);
   // A structured refusal ({code, message}) carries its own wording (an invoice that is not issued, the daily limit).
   const general = error !== null && error.kind !== "validation" ? [error.message] : problems.general;
 
+  /** The reminder has its own subject (and shows its date and fee); the person's message is kept. */
+  function switchMode(reminderOn: boolean) {
+    setAsReminder(reminderOn);
+    setResult(null);
+    if (reminder) setSubject(reminderOn ? reminder.subject : draft.subject);
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     setResult(null);
-    const sent = await run(() => apiFetch<InvoiceEmailLog>(orgId, receipt ? `/invoices/receipts/${invoiceId}/email` : `/invoices/${invoiceId}/email`, { method: "POST", body: { to, subject: subject.trim() === "" ? null : subject, note: note.trim() === "" ? null : note } }));
+    const sent = await run(() => apiFetch<InvoiceEmailLog>(orgId, receipt ? `/invoices/receipts/${invoiceId}/email` : `/invoices/${invoiceId}/email`, { method: "POST", body: { to, subject: subject.trim() === "" ? null : subject, note: note.trim() === "" ? null : note, ...(isReminder ? { reminder_due_date: dueDate, reminder_fee: fee.trim() } : {}) } }));
     if (sent === null) return;
     setResult(sent);
     if (sent.status !== "failed") setNote(draft.message); // ready for the next one: the pre-made text again
@@ -90,6 +109,24 @@ export function EmailInvoicePanel({
             </p>
           )}
           <TextField label="Subject" name="subject" value={subject} onChange={setSubject} autoComplete="off" error={problems.byField.subject} />
+          {isReminder && reminder && (
+            <div className="flex flex-col gap-3" data-testid="reminder-fields">
+              <p className="text-sm" data-testid="reminder-owed">
+                Still owed: <strong>{reminder.outstanding} {currency}</strong>
+                {reminder.original_due_date ? ` (was due ${reminder.original_due_date})` : ""}. The same invoice is attached again.
+              </p>
+              <label className="flex flex-col gap-1 text-sm font-medium">
+                New date to pay by
+                <input type="date" name="reminder_due_date" value={dueDate} min={today} onChange={(event) => setDueDate(event.target.value)} className={DATE} />
+                {problems.byField.reminder_due_date && (
+                  <span className="text-sm font-normal tone-danger tone-text" data-testid="error-reminder_due_date">
+                    {problems.byField.reminder_due_date.join(" ")}
+                  </span>
+                )}
+              </label>
+              <DecimalField label={`Reminder fee (${currency}, 0 – ${reminder.max_fee})`} name="reminder_fee" value={fee} onChange={setFee} error={problems.byField.reminder_fee} />
+            </div>
+          )}
           <TextAreaField label="Message (optional)" name="note" value={note} onChange={setNote} rows={6} error={problems.byField.note} />
           <p className="text-xs text-secondary">
             {receipt
@@ -104,12 +141,17 @@ export function EmailInvoicePanel({
                 {failureText(result.error)}
               </Notice>
             ) : (
-              <Notice testId="email-sent">{receipt ? "Receipt" : "Invoice"} sent to {result.to_email}.</Notice>
+              <Notice testId="email-sent">{receipt ? "Receipt" : isReminder ? "Reminder" : "Invoice"} sent to {result.to_email}.</Notice>
             ))}
-          <div>
+          <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={pending || to.trim() === ""} data-testid="send-invoice-email">
-              {pending ? "Sending…" : `Send ${noun} by email`}
+              {pending ? "Sending…" : isReminder ? "Send reminder by email" : receipt ? "Send receipt by email" : "Send email"}
             </Button>
+            {reminder && (
+              <Button type="button" variant="tonal" disabled={pending} onClick={() => switchMode(!asReminder)} data-testid="toggle-reminder">
+                {asReminder ? "Back to the invoice email" : "Send reminder"}
+              </Button>
+            )}
           </div>
         </form>
       ) : (
@@ -123,10 +165,11 @@ export function EmailInvoicePanel({
         <ul className="flex flex-col gap-1 text-sm" data-testid="invoice-emails">
           {emails.map((email) => (
             <li key={email.id} data-testid="invoice-email" className="flex flex-wrap gap-x-3">
-              <span className="font-medium">{STATUS_TEXT[email.status] ?? email.status}</span>
+              <span className="font-medium">{email.reminder_due_date ? "Reminder · " : ""}{STATUS_TEXT[email.status] ?? email.status}</span>
               <span>{email.to_email}</span>
               <span className="text-secondary">
                 {formatDay(email.created_at, timeZone)} · {email.sent_by_name ?? "not recorded"}
+                {email.reminder_due_date ? ` · pay by ${email.reminder_due_date}${email.reminder_fee && email.reminder_fee !== "0.00" ? `, fee ${email.reminder_fee}` : ""}` : ""}
               </span>
             </li>
           ))}

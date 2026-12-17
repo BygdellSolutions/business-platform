@@ -96,3 +96,35 @@ describe("EmailInvoicePanel", () => {
     expect(failureText(null)).toContain("not working right now");
   });
 });
+
+describe("EmailInvoicePanel as a payment reminder", () => {
+  const reminder = { ...draft({ subject: "Påminnelse för faktura 1001" }), due_date: "2026-12-31", fee: "20.00", max_fee: "60.00", outstanding: "1062.50", original_due_date: "2026-12-01" };
+
+  it("shows what is owed, sends the new date and the fee with the same invoice, and says it is a reminder", async () => {
+    const fetchMock = answer(201, log({ reminder_due_date: "2026-12-31", reminder_fee: "40.00" }));
+    render(<EmailInvoicePanel invoiceId="inv1" draft={reminder} reminder={reminder} currency="SEK" today="2026-12-17" canSend emails={[]} timeZone={null} bare />);
+
+    expect(screen.queryByTestId("reminder-fields")).toBeNull(); // an ordinary invoice email until the reminder button is pressed
+    await userEvent.click(screen.getByTestId("toggle-reminder"));
+    expect(screen.getByLabelText("Subject")).toHaveValue("Påminnelse för faktura 1001");
+    expect(screen.getByTestId("reminder-owed")).toHaveTextContent("1062.50 SEK");
+    expect(screen.getByLabelText("New date to pay by")).toHaveValue("2026-12-31");
+    expect(screen.getByLabelText(/Reminder fee/)).toHaveValue("20.00");
+    await userEvent.clear(screen.getByLabelText(/Reminder fee/));
+    await userEvent.type(screen.getByLabelText(/Reminder fee/), "40.00");
+    await userEvent.click(screen.getByRole("button", { name: "Send reminder by email" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toMatchObject({ reminder_due_date: "2026-12-31", reminder_fee: "40.00", to: "kund@example.test" });
+    expect(await screen.findByTestId("email-sent")).toHaveTextContent("Reminder sent");
+  });
+
+  it("an ordinary invoice email sends no reminder fields", async () => {
+    const fetchMock = answer(201, log());
+    render(<EmailInvoicePanel invoiceId="inv1" draft={draft()} canSend emails={[]} timeZone={null} />);
+    await userEvent.click(screen.getByTestId("send-invoice-email"));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body)).not.toContain("reminder");
+  });
+});

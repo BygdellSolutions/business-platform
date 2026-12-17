@@ -1,7 +1,9 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, SmallInteger, String, func, text
+from decimal import Decimal
+
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Numeric, SmallInteger, String, func, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -27,6 +29,8 @@ class Organization(BusinessProfile, Base):
         CheckConstraint("iban IS NULL OR iban ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$'", name="ck_organizations_iban_shape"),
         CheckConstraint("bic IS NULL OR bic ~ '^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$'", name="ck_organizations_bic_shape"),
         CheckConstraint("payment_terms_days IS NULL OR (payment_terms_days >= 0 AND payment_terms_days <= 365)", name="ck_organizations_payment_terms_range"),
+        CheckConstraint("reminder_days >= 1 AND reminder_days <= 90", name="ck_organizations_reminder_days_range"),
+        CheckConstraint("reminder_fee >= 0 AND reminder_fee <= 60", name="ck_organizations_reminder_fee_range"),
         CheckConstraint("document_language IS NULL OR document_language IN ('sv', 'en')", name="ck_organizations_document_language"),
     )
 
@@ -66,6 +70,10 @@ class Organization(BusinessProfile, Base):
     # The subject and the message an invoice email starts with (see app.core.message_templates); NULL: the built-in subject and no message.
     invoice_email_subject: Mapped[str | None] = mapped_column(String(200))
     invoice_email_message: Mapped[str | None] = mapped_column(String(2000))
+    # How many days from today a payment reminder gives to pay (the form starts from it; the date can be changed per reminder).
+    reminder_days: Mapped[int] = mapped_column(SmallInteger, default=10, server_default=text("10"))
+    # The fee a payment reminder starts with. The Swedish legal maximum (60 SEK) is the ceiling; 0 is "no fee".
+    reminder_fee: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"), server_default=text("0"))
     # The current logo version (see OrganizationLogo); NULL = no logo. use_alter: the two tables point at each other.
     logo_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("organization_logos.id", ondelete="SET NULL", use_alter=True, name="fk_organizations_logo")

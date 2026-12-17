@@ -92,7 +92,7 @@ Found while testing staging (2026-10-08). Small reviewed slices, each validated 
 - [ ] Friendlier screens, next steps (proposed 2026-10-11): clickable table rows with roomier spacing and coloured status pills; empty states that explain the page and offer the first "New …"; plain-language labels (Person/Company) and a one-line explanation under each page title; a dashboard that shows only the to-dos that have something in them; hide the menu entries of modules an organization does not use
 - [ ] Counter sales later: returns and refunds of a paid-now sale; a stored (frozen) receipt PDF; a receipt printer; check the Kassaregister requirement with Skatteverket before relying on it for cash/card sales
 - [ ] Suppliers later: purchase orders, a supplier's article numbers and prices per item; an explicit order date if deliveries are often recorded after ordering; cost history per item (average, last paid) and margin
-- [ ] Payments later: bank file import and automatic matching (bankgiro/OCR), Swish integration, reminders
+- [ ] Payments later: bank file import and automatic matching (bankgiro/OCR), Swish integration, late-payment interest (dröjsmålsränta), automatic or repeated reminders. (Manual reminders with a new date and fee: built 2026-12-17.)
 - [ ] Later (email, paused): email infrastructure, **self-service password recovery** (the first email to build: today a locked-out user depends on an operator), invitation email, invoice email with delivery state and resend
 
 ## Horse journal with body diagrams (idea agreed 2026-10-13; not implemented)

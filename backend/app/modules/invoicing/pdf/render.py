@@ -61,7 +61,8 @@ from app.modules.invoicing.pdf.labels import decimal_separator, labels
 # 15: a service line shows the day it was performed, without the time. Everything else prints as in 14.
 # 16: a credit note on an invoice in another currency prints the credited VAT in SEK and the invoice's exchange rate (as the invoice does). Everything else prints as in 15.
 # 17: the seller's logo, when the invoice recorded one, at the top of the sender block. Everything else prints as in 16.
-TEMPLATE_VERSION = 17
+# 18: no Unit column on the line table and no unit in the "to be delivered later" note. Everything else prints as in 17.
+TEMPLATE_VERSION = 18
 LOGO_MAX_WIDTH = 60 * mm
 LOGO_MAX_HEIGHT = 22 * mm
 ACCENT = colors.HexColor("#1f4e5f")
@@ -346,7 +347,6 @@ def _build(document: PdfDocument, fonts: font_layer.Registered) -> bytes:
     heads = [
         (words["description"], "cell_head"),
         (words["qty"], "cell_head_right"),
-        (words["unit"], "cell_head"),
         (words["unit_price"], "cell_head_right"),
         (words["vat_pct"], "cell_head_right"),
         (words["net"], "cell_head_right"),
@@ -354,14 +354,13 @@ def _build(document: PdfDocument, fonts: font_layer.Registered) -> bytes:
         (words["gross"], "cell_head_right"),
     ]
     shown = [
-        [trimmed(line.quantity, sep), line.unit, money(line.unit_price, sep), trimmed(line.vat_rate, sep), money(line.net, sep), money(line.vat, sep), money(line.gross, sep)]
+        [trimmed(line.quantity, sep), money(line.unit_price, sep), trimmed(line.vat_rate, sep), money(line.net, sep), money(line.vat, sep), money(line.gross, sep)]
         for line in document.lines
     ]
-    minimums = [30, 40, 52, 34, 54, 46, 58]
-    kinds = ["cell_right", "cell", "cell_right", "cell_right", "cell_right", "cell_right", "cell_right"]
+    minimums = [30, 52, 34, 54, 46, 58]
     fixed = [
-        _column_width([heads[i + 1][0], *[row[i] for row in shown]], kinds[i], minimums[i]) if kinds[i] == "cell_right" else minimums[i]
-        for i in range(7)
+        _column_width([heads[i + 1][0], *[row[i] for row in shown]], "cell_right", minimums[i])
+        for i in range(6)
     ]
     # The widest valid figures (a 12-digit line amount, three of them, plus price and quantity) do not fit beside a
     # readable description: shrink the figure columns together so the table always stays on the page. A figure that
@@ -377,12 +376,7 @@ def _build(document: PdfDocument, fonts: font_layer.Registered) -> bytes:
             [
                 [printer.p(line.description, "cell"), *[printer.p(note, "cell_note") for note in line.notes], *_fields(printer, line.fields, "cell_note")],
                 printer.p(cells[0], "cell_right"),
-                printer.p(cells[1], "cell"),
-                printer.p(cells[2], "cell_right"),
-                printer.p(cells[3], "cell_right"),
-                printer.p(cells[4], "cell_right"),
-                printer.p(cells[5], "cell_right"),
-                printer.p(cells[6], "cell_right"),
+                *[printer.p(cell, "cell_right") for cell in cells[1:]],
             ]
         )
     if document.lines:
@@ -450,7 +444,7 @@ def _build(document: PdfDocument, fonts: font_layer.Registered) -> bytes:
     if receipt and receipt.later:
         # Paid in full but not all handed over: the customer has in writing what is still owed to them.
         rows_later = [[printer.p(entry.description, "bold"), printer.p(words["to_deliver_row"].format(
-            handed_over=trimmed(entry.handed_over, sep), ordered=trimmed(entry.ordered, sep), later=trimmed(entry.later, sep), unit=entry.unit), "body")]
+            handed_over=trimmed(entry.handed_over, sep), ordered=trimmed(entry.ordered, sep), later=trimmed(entry.later, sep)), "body")]
             for entry in receipt.later]
         later_table = Table(rows_later, colWidths=[width * 0.4, width * 0.6 - 16])
         later_table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 6), ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]))
