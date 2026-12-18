@@ -65,7 +65,9 @@ from app.modules.invoicing.pdf.labels import decimal_separator, labels
 # 19: payment reminders ("Påminnelse" / "Payment reminder"): the invoice printed again with what is owed, the fee and the
 #    new date to pay by. Invoices, credit notes and receipts print as in 18.
 # 20: a reminder prints no explanatory paragraph above its summary (it keeps the invoice on one page). Everything else prints as in 19.
-TEMPLATE_VERSION = 20
+# 21: a reminder's amounts (what was paid, what is owed, the fee) sit inside the "Att betala" box beside the customer instead of a separate
+#    table, so the invoice fits on one page. Everything else prints as in 20.
+TEMPLATE_VERSION = 21
 LOGO_MAX_WIDTH = 60 * mm
 LOGO_MAX_HEIGHT = 22 * mm
 ACCENT = colors.HexColor("#1f4e5f")
@@ -285,7 +287,8 @@ def _build(document: PdfDocument, fonts: font_layer.Registered) -> bytes:
         details.append((words["delivery_date"], ", ".join(document.delivery_dates)))
     if document.order_numbers:
         details.append((words["order_numbers"], ", ".join(document.order_numbers)))
-    details.append((words["currency"], document.currency))
+    if not reminder:  # every amount of a reminder already carries its currency, and the header row would cost a line of the page
+        details.append((words["currency"], document.currency))
     detail_table = Table([[printer.p(label, "label"), printer.p(value, "body")] for label, value in details], colWidths=[28 * mm, 36 * mm], hAlign="RIGHT")
     detail_table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 1)]))
     sender = [printer.p(words["from"], "from_label"), Spacer(1, 2), *_party_flowables(printer, document.issuer, "issuer")]
@@ -306,9 +309,18 @@ def _build(document: PdfDocument, fonts: font_layer.Registered) -> bytes:
     story += [header, Spacer(1, 7 * mm)]
 
     # The customer, and beside it what is to be paid and by when (always: the stored total and due date).
-    due_label = "amount_paid" if receipt else "amount_credited" if credit else "amount_due"
+    due_label = "amount_paid" if receipt else "amount_credited" if credit else "amount_to_pay" if reminder else "amount_due"
     due = [printer.p(words[due_label], "due_label"), printer.p(f"{money(reminder.total if reminder else document.gross, sep)} {document.currency}", "due_value")]
-    if document.due_date is not None:
+    if reminder:
+        # What makes up the amount, inside this box (a separate table would not leave room for the invoice on one page): the invoice amount and
+        # what was paid only when something was paid, then the fee when there is one. The total above is what is now to be paid.
+        paid_something = trimmed(reminder.paid_or_credited, sep) != "0"
+        owed = ([(words["invoice_amount"], reminder.invoice_amount), (words["paid_or_credited"], reminder.paid_or_credited), (words["outstanding"], reminder.outstanding)] if paid_something else [])
+        if trimmed(reminder.fee, sep) != "0":
+            owed += [(words["outstanding"], reminder.outstanding)] if not paid_something else []
+            owed.append((words["reminder_fee"], reminder.fee))
+        due += [printer.p(f"{label}: {money(value, sep)} {document.currency}", "due_note") for label, value in owed]
+    if document.due_date is not None and not reminder:  # a reminder shows its pay-by date once, in the header
         due.append(printer.p(f"{due_word} {document.due_date}", "due_note"))
     if receipt:
         due.append(printer.p(words["paid_by"].format(method=receipt.method, date=receipt.paid_on), "due_note"))
@@ -335,18 +347,6 @@ def _build(document: PdfDocument, fonts: font_layer.Registered) -> bytes:
     )
     story += [parties, Spacer(1, 7 * mm)]
 
-    if reminder:
-        owed = [(words["invoice_amount"], reminder.invoice_amount), (words["paid_or_credited"], reminder.paid_or_credited), (words["outstanding"], reminder.outstanding)]
-        if trimmed(reminder.fee, sep) != "0":
-            owed.append((words["reminder_fee"], reminder.fee))
-        owed.append((words["amount_to_pay"], reminder.total))
-        summary = Table(
-            [[printer.p(label, "total_label"), printer.p(f"{money(value, sep)} {document.currency}", "total_value")] for label, value in owed],
-            colWidths=[110, _column_width([f"{money(value, sep)} {document.currency}" for _, value in owed], "total_value", 90)],
-            hAlign="RIGHT",
-        )
-        summary.setStyle(TableStyle([("LINEABOVE", (0, -1), (-1, -1), 1.2, ACCENT), ("BACKGROUND", (0, -1), (-1, -1), ACCENT_LIGHT), ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 3)]))
-        story += [summary, Spacer(1, 6 * mm)]  # no explanatory paragraph: the title and the box say it is a reminder, and the invoice stays on one page
     if credit:
         story += [printer.p(words["reason"], "label"), printer.p(credit.reason), Spacer(1, 5 * mm)]
     if document.description:
