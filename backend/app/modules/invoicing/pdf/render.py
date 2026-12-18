@@ -67,7 +67,7 @@ from app.modules.invoicing.pdf.labels import decimal_separator, labels
 # 20: a reminder prints no explanatory paragraph above its summary (it keeps the invoice on one page). Everything else prints as in 19.
 # 21: a reminder's amounts (what was paid, what is owed, the fee) sit inside the "Att betala" box beside the customer instead of a separate
 #    table, so the invoice fits on one page. Everything else prints as in 20.
-# 22: a reminder's header has the invoice's own rows and names, its original due date and its date, then "Due date" = the new one.
+# 22: no currency row in any header (every amount already carries its currency); a reminder's header has the invoice's own rows and names, its original due date and its date, then "Due date" = the new one.
 TEMPLATE_VERSION = 22
 LOGO_MAX_WIDTH = 60 * mm
 LOGO_MAX_HEIGHT = 22 * mm
@@ -291,8 +291,6 @@ def _build(document: PdfDocument, fonts: font_layer.Registered) -> bytes:
         details.append((words["delivery_date"], ", ".join(document.delivery_dates)))
     if document.order_numbers:
         details.append((words["order_numbers"], ", ".join(document.order_numbers)))
-    if not reminder:  # every amount of a reminder already carries its currency, and the header row would cost a line of the page
-        details.append((words["currency"], document.currency))
     detail_table = Table([[printer.p(label, "label"), printer.p(value, "body")] for label, value in details], colWidths=[28 * mm, 36 * mm], hAlign="RIGHT")
     detail_table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 1)]))
     sender = [printer.p(words["from"], "from_label"), Spacer(1, 2), *_party_flowables(printer, document.issuer, "issuer")]

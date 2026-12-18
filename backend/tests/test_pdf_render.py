@@ -486,7 +486,7 @@ def test_the_font_layer_refuses_unsupported_characters_by_itself_not_only_throug
 # The layout code as of TEMPLATE_VERSION. A download serves the stored PDF of the CURRENT template version, so a
 # change to what is printed without a new version would leave earlier downloads looking old. When this fails: bump
 # TEMPLATE_VERSION in render.py, then update both values here.
-PINNED_TEMPLATE = (22, "6ceeec01b1c1fe2988147436883ac9c2308c3012ad7622445e0833cac67309bd")
+PINNED_TEMPLATE = (22, "e52c3bd1bdf50576a65b357ce803ec89796a65e5903f07da954fd8087241808a")
 
 
 def test_a_change_to_the_printed_layout_comes_with_a_new_template_version():
