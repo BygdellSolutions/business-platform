@@ -71,7 +71,7 @@ class Organization(BusinessProfile, Base):
     invoice_email_subject: Mapped[str | None] = mapped_column(String(200))
     invoice_email_message: Mapped[str | None] = mapped_column(String(2000))
     # How many days from today a payment reminder gives to pay (the form starts from it; the date can be changed per reminder).
-    reminder_days: Mapped[int] = mapped_column(SmallInteger, default=10, server_default=text("10"))
+    reminder_days: Mapped[int] = mapped_column(SmallInteger, default=30, server_default=text("30"))
     # The fee a payment reminder starts with. The Swedish legal maximum (60 SEK) is the ceiling; 0 is "no fee".
     reminder_fee: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"), server_default=text("0"))
     # The current logo version (see OrganizationLogo); NULL = no logo. use_alter: the two tables point at each other.

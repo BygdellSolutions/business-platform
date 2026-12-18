@@ -44,13 +44,13 @@ def test_the_fee_setting_is_zero_to_the_legal_maximum(client: TestClient, db_ses
 
 def test_the_date_starts_from_the_organizations_reminder_days(client: TestClient, db_session: Session):
     two = Two(db_session)
-    assert client.get(ORG, headers=two.a).json()["reminder_days"] == 10
-    assert client.patch(ORG, json={"reminder_days": 30}, headers=two.a).json()["reminder_days"] == 30
+    assert client.get(ORG, headers=two.a).json()["reminder_days"] == 30
+    assert client.patch(ORG, json={"reminder_days": 14}, headers=two.a).json()["reminder_days"] == 14
     for bad in (0, 91, None):
         assert client.patch(ORG, json={"reminder_days": bad}, headers=two.a).status_code == 422, bad
     invoice = issued(db_session, client, two.a, two.a_org, customer=two.a_customer)
     draft = client.get(f"{INVOICES}/{invoice['id']}/reminder-draft", headers=two.a).json()
-    assert draft["due_date"] == str(today_in(None) + timedelta(days=30))
+    assert draft["due_date"] == str(today_in(None) + timedelta(days=14))
 
 
 def test_a_reminder_is_the_same_invoice_with_the_new_date_and_the_fee(client: TestClient, db_session: Session, monkeypatch):
