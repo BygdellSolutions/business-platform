@@ -381,7 +381,7 @@ def test_a_different_document_renders_to_different_bytes():
 
 
 def test_the_renderer_identifies_itself_with_library_and_font_versions():
-    assert TEMPLATE_VERSION == 21
+    assert TEMPLATE_VERSION == 22
     assert renderer_identity().startswith("reportlab ") and "bundled Noto fonts" in renderer_identity()
 
 
@@ -486,7 +486,7 @@ def test_the_font_layer_refuses_unsupported_characters_by_itself_not_only_throug
 # The layout code as of TEMPLATE_VERSION. A download serves the stored PDF of the CURRENT template version, so a
 # change to what is printed without a new version would leave earlier downloads looking old. When this fails: bump
 # TEMPLATE_VERSION in render.py, then update both values here.
-PINNED_TEMPLATE = (21, "2fec6961585503651238def0aecb5be3eecf9662bdd5492dc9e6997c567d8a2b")
+PINNED_TEMPLATE = (22, "e7ec5fe590ce5ba6125c2c5c08119ce5b19ffeb3bf0787fcba22942c0214a858")
 
 
 def test_a_change_to_the_printed_layout_comes_with_a_new_template_version():
