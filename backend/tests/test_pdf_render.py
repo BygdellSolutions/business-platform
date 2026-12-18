@@ -381,7 +381,7 @@ def test_a_different_document_renders_to_different_bytes():
 
 
 def test_the_renderer_identifies_itself_with_library_and_font_versions():
-    assert TEMPLATE_VERSION == 22
+    assert TEMPLATE_VERSION == 24
     assert renderer_identity().startswith("reportlab ") and "bundled Noto fonts" in renderer_identity()
 
 
@@ -486,7 +486,7 @@ def test_the_font_layer_refuses_unsupported_characters_by_itself_not_only_throug
 # The layout code as of TEMPLATE_VERSION. A download serves the stored PDF of the CURRENT template version, so a
 # change to what is printed without a new version would leave earlier downloads looking old. When this fails: bump
 # TEMPLATE_VERSION in render.py, then update both values here.
-PINNED_TEMPLATE = (22, "e52c3bd1bdf50576a65b357ce803ec89796a65e5903f07da954fd8087241808a")
+PINNED_TEMPLATE = (24, "33489c21ddab525a2cdfe56aa9b96dc72d7d95f19154c36d95cdeabcb32eca05")
 
 
 def test_a_change_to_the_printed_layout_comes_with_a_new_template_version():
@@ -506,6 +506,8 @@ def test_a_reminder_prints_the_invoice_again_with_what_is_owed_the_fee_and_the_n
     flat = " ".join(text.split())
     assert "Payment reminder" in flat and "Reminder date 2026-12-17" in flat
     assert "Original due date 2026-10-31" in flat and "Due date 2027-01-07" in flat and "Pay by" not in flat
+    # Below the invoice's own rows (number, date, original due date) come the reminder date and the new due date, in that order.
+    assert flat.index("Invoice date") < flat.index("Original due date") < flat.index("Reminder date") < flat.index("Due date 2027-01-07")
     for expected in ("Invoice amount", "1 062.50", "Paid or credited", "62.50", "Amount outstanding", "1 000.00", "Reminder fee", "60.00", "Amount to pay", "1 060.00"):
         assert expected in flat, expected
     assert "Horse massage 1" in flat  # the invoice's own lines are printed again
@@ -517,6 +519,22 @@ def test_a_reminder_prints_the_invoice_again_with_what_is_owed_the_fee_and_the_n
     assert "Reminder fee" not in free
     swedish = " ".join(pdf_text(render_pdf(base.model_copy(update={"language": "sv", "reminder": reminder, "due_date": "2027-01-07"}))).split())
     assert "Påminnelse" in swedish and "Förfallodatum 2027-01-07" in swedish and "Påminnelseavgift" in swedish
+    # The payment box states the days of each document: the invoice's own terms (30), the reminder's own (today 2026-12-17 to 2027-01-07 = 21).
+    from app.modules.invoicing.pdf.document import PdfPayment
+
+    terms = base.model_copy(update={"language": "sv", "payment": PdfPayment(bankgiro="123-4567", terms_days="30", reference="1")})
+    assert "Betalningsvillkor 30 dagar" in " ".join(pdf_text(render_pdf(terms)).split())
+    reminded = " ".join(pdf_text(render_pdf(terms.model_copy(update={"reminder": reminder, "due_date": "2027-01-07"}))).split())
+    assert "Betalningsvillkor 21 dagar" in reminded and "30 dagar" not in reminded
+
+
+def test_the_payment_terms_are_the_days_between_the_invoice_date_and_the_due_date():
+    """A due date typed by hand differs from the organization's terms: the box counts the printed dates, not the stored setting."""
+    from app.modules.invoicing.pdf.document import PdfPayment
+
+    payment = PdfPayment(bankgiro="123-4567", terms_days="30", reference="1")
+    text = " ".join(pdf_text(render_pdf(document(language="sv", payment=payment, invoice_date="2026-10-01", due_date="2026-10-06"))).split())
+    assert "Betalningsvillkor 5 dagar" in text and "30 dagar" not in text
 
 
 def test_a_reminder_with_a_fee_keeps_an_invoice_of_several_lines_on_one_page():
