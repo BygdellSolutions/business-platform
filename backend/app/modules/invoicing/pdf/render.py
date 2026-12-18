@@ -16,6 +16,7 @@ bytes forever, so a later library or template change never alters an old invoice
 """
 
 import hashlib
+from datetime import date
 import io
 import threading
 from xml.sax.saxutils import escape
@@ -68,8 +69,9 @@ from app.modules.invoicing.pdf.labels import decimal_separator, labels
 # 21: a reminder's amounts (what was paid, what is owed, the fee) sit inside the "Att betala" box beside the customer instead of a separate
 #    table, so the invoice fits on one page. Everything else prints as in 20.
 # 22: no currency row in any header (every amount already carries its currency); a reminder's header has the invoice's own rows and names, its original due date and its date, then "Due date" = the new one.
-# 23: a reminder's payment box leaves out the invoice's payment terms.
-TEMPLATE_VERSION = 23
+# 23: a reminder's payment box shows the days set on the reminder (today to its due date) as its payment terms, not the invoice's.
+# 24: a reminder's header lists the invoice's own rows (including delivery and order) first; its date and the new due date come below them.
+TEMPLATE_VERSION = 24
 LOGO_MAX_WIDTH = 60 * mm
 LOGO_MAX_HEIGHT = 22 * mm
 ACCENT = colors.HexColor("#1f4e5f")
@@ -278,20 +280,20 @@ def _build(document: PdfDocument, fonts: font_layer.Registered) -> bytes:
             (words["credits_invoice"], words["invoice_of"].format(number=credit.invoice_number, date=credit.invoice_date)),
         ]
     elif reminder:
-        # The invoice's rows with its own names, then what the reminder adds: its original due date and its date. "Due date" itself
-        # comes last and is the new one (there is no "pay by" row: the invoice has none).
+        # The invoice's own rows first, as on the invoice (its due date is the original one); what the reminder adds is listed below them.
         details = [(words["invoice_no"], document.number_text), (words["invoice_date"], document.invoice_date)]
         if reminder.original_due_date is not None:
             details.append((words["original_due_date"], reminder.original_due_date))
-        details.append((words["reminder_date"], reminder.sent_on))
     else:
         details = [(words["invoice_no"], document.number_text), (words["invoice_date"], document.invoice_date)]
-    if document.due_date is not None:
+    if document.due_date is not None and not reminder:
         details.append((due_word, document.due_date))
     if document.delivery_dates:
         details.append((words["delivery_date"], ", ".join(document.delivery_dates)))
     if document.order_numbers:
         details.append((words["order_numbers"], ", ".join(document.order_numbers)))
+    if reminder:
+        details += [(words["reminder_date"], reminder.sent_on), (due_word, reminder.new_due_date)]
     detail_table = Table([[printer.p(label, "label"), printer.p(value, "body")] for label, value in details], colWidths=[28 * mm, 36 * mm], hAlign="RIGHT")
     detail_table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 1)]))
     sender = [printer.p(words["from"], "from_label"), Spacer(1, 2), *_party_flowables(printer, document.issuer, "issuer")]
@@ -485,7 +487,10 @@ def _build(document: PdfDocument, fonts: font_layer.Registered) -> bytes:
         rows.append((due_word, document.due_date))
     if payment is not None:
         rows += [(words[key], value) for key, value in (("bankgiro", payment.bankgiro), ("plusgiro", payment.plusgiro), ("iban", payment.iban), ("bic", payment.bic)) if value]
-        if payment.terms_days is not None and not reminder:  # the invoice's terms (e.g. 30 days) would contradict the reminder's own, shorter due date
+        if reminder:  # the days set on the reminder itself (today to its due date), not the invoice's own terms
+            days = (date.fromisoformat(reminder.new_due_date) - date.fromisoformat(reminder.sent_on)).days
+            rows.append((words["terms"], words["terms_days"].format(days=days)))
+        elif payment.terms_days is not None:
             rows.append((words["terms"], words["terms_days"].format(days=payment.terms_days)))
     pay_table = Table([[printer.p(label, "label"), printer.p(value, "body")] for label, value in rows], colWidths=[36 * mm, width - 36 * mm - 16])
     pay_table.setStyle(
