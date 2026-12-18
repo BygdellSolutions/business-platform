@@ -381,7 +381,7 @@ def test_a_different_document_renders_to_different_bytes():
 
 
 def test_the_renderer_identifies_itself_with_library_and_font_versions():
-    assert TEMPLATE_VERSION == 22
+    assert TEMPLATE_VERSION == 23
     assert renderer_identity().startswith("reportlab ") and "bundled Noto fonts" in renderer_identity()
 
 
@@ -486,7 +486,7 @@ def test_the_font_layer_refuses_unsupported_characters_by_itself_not_only_throug
 # The layout code as of TEMPLATE_VERSION. A download serves the stored PDF of the CURRENT template version, so a
 # change to what is printed without a new version would leave earlier downloads looking old. When this fails: bump
 # TEMPLATE_VERSION in render.py, then update both values here.
-PINNED_TEMPLATE = (22, "e52c3bd1bdf50576a65b357ce803ec89796a65e5903f07da954fd8087241808a")
+PINNED_TEMPLATE = (23, "75b7f2076f152bf494e08bb4fa44e16ebf1263cd830a19779a5dba85922a65f4")
 
 
 def test_a_change_to_the_printed_layout_comes_with_a_new_template_version():
@@ -517,6 +517,12 @@ def test_a_reminder_prints_the_invoice_again_with_what_is_owed_the_fee_and_the_n
     assert "Reminder fee" not in free
     swedish = " ".join(pdf_text(render_pdf(base.model_copy(update={"language": "sv", "reminder": reminder, "due_date": "2027-01-07"}))).split())
     assert "Påminnelse" in swedish and "Förfallodatum 2027-01-07" in swedish and "Påminnelseavgift" in swedish
+    # The invoice's payment terms (30 days) would contradict the reminder's own due date, so they are not printed on a reminder.
+    from app.modules.invoicing.pdf.document import PdfPayment
+
+    terms = base.model_copy(update={"language": "sv", "payment": PdfPayment(bankgiro="123-4567", terms_days="30", reference="1")})
+    assert "Betalningsvillkor" in pdf_text(render_pdf(terms))
+    assert "Betalningsvillkor" not in pdf_text(render_pdf(terms.model_copy(update={"reminder": reminder, "due_date": "2027-01-07"})))
 
 
 def test_a_reminder_with_a_fee_keeps_an_invoice_of_several_lines_on_one_page():

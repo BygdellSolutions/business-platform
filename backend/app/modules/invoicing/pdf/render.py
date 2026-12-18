@@ -68,7 +68,8 @@ from app.modules.invoicing.pdf.labels import decimal_separator, labels
 # 21: a reminder's amounts (what was paid, what is owed, the fee) sit inside the "Att betala" box beside the customer instead of a separate
 #    table, so the invoice fits on one page. Everything else prints as in 20.
 # 22: no currency row in any header (every amount already carries its currency); a reminder's header has the invoice's own rows and names, its original due date and its date, then "Due date" = the new one.
-TEMPLATE_VERSION = 22
+# 23: a reminder's payment box leaves out the invoice's payment terms.
+TEMPLATE_VERSION = 23
 LOGO_MAX_WIDTH = 60 * mm
 LOGO_MAX_HEIGHT = 22 * mm
 ACCENT = colors.HexColor("#1f4e5f")
@@ -484,7 +485,7 @@ def _build(document: PdfDocument, fonts: font_layer.Registered) -> bytes:
         rows.append((due_word, document.due_date))
     if payment is not None:
         rows += [(words[key], value) for key, value in (("bankgiro", payment.bankgiro), ("plusgiro", payment.plusgiro), ("iban", payment.iban), ("bic", payment.bic)) if value]
-        if payment.terms_days is not None:
+        if payment.terms_days is not None and not reminder:  # the invoice's terms (e.g. 30 days) would contradict the reminder's own, shorter due date
             rows.append((words["terms"], words["terms_days"].format(days=payment.terms_days)))
     pay_table = Table([[printer.p(label, "label"), printer.p(value, "body")] for label, value in rows], colWidths=[36 * mm, width - 36 * mm - 16])
     pay_table.setStyle(
