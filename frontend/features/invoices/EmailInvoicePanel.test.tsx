@@ -97,6 +97,18 @@ describe("EmailInvoicePanel", () => {
   });
 });
 
+describe("EmailInvoicePanel: what each attempt says", () => {
+  it("says Sent for an email the service delivered or accepted to deliver, and Not sent for one that failed", () => {
+    const emails = [log({ id: "a", status: "sent" }), log({ id: "b", status: "queued" }), log({ id: "c", status: "failed", error: "rejected" })];
+    render(<EmailInvoicePanel invoiceId="inv1" draft={draft()} canSend emails={emails} timeZone={null} bare />);
+    const rows = screen.getAllByTestId("invoice-email").map((row) => row.textContent ?? "");
+    expect(rows[0]).toContain("Sent");
+    expect(rows[1]).toContain("Sent");
+    expect(rows[2]).toContain("Not sent");
+    expect(screen.queryByText(/On its way/)).toBeNull();
+  });
+});
+
 describe("EmailInvoicePanel: the PDF of a sent reminder", () => {
   it("offers a download for a reminder that went out, and none for an ordinary email or a failed one", () => {
     const emails = [
