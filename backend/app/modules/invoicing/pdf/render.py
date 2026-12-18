@@ -64,7 +64,8 @@ from app.modules.invoicing.pdf.labels import decimal_separator, labels
 # 18: no Unit column on the line table and no unit in the "to be delivered later" note. Everything else prints as in 17.
 # 19: payment reminders ("Påminnelse" / "Payment reminder"): the invoice printed again with what is owed, the fee and the
 #    new date to pay by. Invoices, credit notes and receipts print as in 18.
-TEMPLATE_VERSION = 19
+# 20: a reminder prints no explanatory paragraph above its summary (it keeps the invoice on one page). Everything else prints as in 19.
+TEMPLATE_VERSION = 20
 LOGO_MAX_WIDTH = 60 * mm
 LOGO_MAX_HEIGHT = 22 * mm
 ACCENT = colors.HexColor("#1f4e5f")
@@ -345,7 +346,7 @@ def _build(document: PdfDocument, fonts: font_layer.Registered) -> bytes:
             hAlign="RIGHT",
         )
         summary.setStyle(TableStyle([("LINEABOVE", (0, -1), (-1, -1), 1.2, ACCENT), ("BACKGROUND", (0, -1), (-1, -1), ACCENT_LIGHT), ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 3)]))
-        story += [printer.p(words["reminder_text"].format(date=reminder.new_due_date), "body"), Spacer(1, 4 * mm), summary, Spacer(1, 6 * mm)]
+        story += [summary, Spacer(1, 6 * mm)]  # no explanatory paragraph: the title and the box say it is a reminder, and the invoice stays on one page
     if credit:
         story += [printer.p(words["reason"], "label"), printer.p(credit.reason), Spacer(1, 5 * mm)]
     if document.description:
