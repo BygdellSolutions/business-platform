@@ -381,7 +381,7 @@ def test_a_different_document_renders_to_different_bytes():
 
 
 def test_the_renderer_identifies_itself_with_library_and_font_versions():
-    assert TEMPLATE_VERSION == 20
+    assert TEMPLATE_VERSION == 21
     assert renderer_identity().startswith("reportlab ") and "bundled Noto fonts" in renderer_identity()
 
 
@@ -486,7 +486,7 @@ def test_the_font_layer_refuses_unsupported_characters_by_itself_not_only_throug
 # The layout code as of TEMPLATE_VERSION. A download serves the stored PDF of the CURRENT template version, so a
 # change to what is printed without a new version would leave earlier downloads looking old. When this fails: bump
 # TEMPLATE_VERSION in render.py, then update both values here.
-PINNED_TEMPLATE = (20, "1848eb26e3f9349478bb8bb32e4387638f0e9024037718e4a1eef1b2fd160e0e")
+PINNED_TEMPLATE = (21, "2fec6961585503651238def0aecb5be3eecf9662bdd5492dc9e6997c567d8a2b")
 
 
 def test_a_change_to_the_printed_layout_comes_with_a_new_template_version():
@@ -517,6 +517,19 @@ def test_a_reminder_prints_the_invoice_again_with_what_is_owed_the_fee_and_the_n
     assert "Reminder fee" not in free
     swedish = " ".join(pdf_text(render_pdf(base.model_copy(update={"language": "sv", "reminder": reminder, "due_date": "2027-01-07"}))).split())
     assert "Påminnelse" in swedish and "Betala senast 2027-01-07" in swedish and "Påminnelseavgift" in swedish
+
+
+def test_a_reminder_with_a_fee_keeps_an_invoice_of_several_lines_on_one_page():
+    """The reminder's figures live in the "amount to pay" box, not in a table of their own, so the invoice still fits: with the seller footer
+    and two reference fields, eight lines and a fee stay on one page (a plain invoice fits ten)."""
+    from app.modules.invoicing.pdf.document import PdfReminder
+
+    footer = (("Fredrik Horse Therapy AB", "Storgatan 1", "903 26 Umeå", "SE"), ("Tel 070", "info@example.test"), ("Org 556000-0001", "VAT SE556000000101"), ("Bankgiro 123-4567", "IBAN SE00"))
+    reminder = PdfReminder(sent_on="2026-12-18", original_due_date="2026-12-01", invoice_amount="1062.50", paid_or_credited="0.00", outstanding="1062.50", fee="60.00", total="1122.50", new_due_date="2026-12-28")
+    base = document(language="sv", issuer_footer=footer, sources=(PdfSource(date="2026-10-01", number="1001", fields=(field("Häst", "Kalle"), field("Ägare", "Anna"))),))
+    lines = tuple(base.lines[0].model_copy(update={"position": str(number)}) for number in range(1, 9))
+    data = render_pdf(base.model_copy(update={"lines": lines, "reminder": reminder, "due_date": "2026-12-28"}))
+    assert len(reader(data).pages) == 1
 
 
 def test_the_source_orders_numbers_are_printed_and_older_invoices_print_without_them():
