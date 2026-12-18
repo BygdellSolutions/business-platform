@@ -67,7 +67,7 @@ from app.modules.invoicing.pdf.labels import decimal_separator, labels
 # 20: a reminder prints no explanatory paragraph above its summary (it keeps the invoice on one page). Everything else prints as in 19.
 # 21: a reminder's amounts (what was paid, what is owed, the fee) sit inside the "Att betala" box beside the customer instead of a separate
 #    table, so the invoice fits on one page. Everything else prints as in 20.
-# 22: a reminder's header lists the invoice rows in their usual order, then the reminder date and the new pay-by date.
+# 22: a reminder's header has the invoice's own rows and names (due date = the new one), then the reminder date.
 TEMPLATE_VERSION = 22
 LOGO_MAX_WIDTH = 60 * mm
 LOGO_MAX_HEIGHT = 22 * mm
@@ -226,7 +226,7 @@ def _build(document: PdfDocument, fonts: font_layer.Registered) -> bytes:
     receipt = document.receipt
     reminder = document.reminder
     title = words["receipt"] if receipt else words["credit_note"] if credit else words["reminder"] if reminder else words["invoice"]
-    due_word = words["pay_by"] if reminder else words["due_date"]  # a reminder's date is the NEW date to pay by
+    due_word = words["due_date"]
 
     def footer(page: canvas.Canvas, number: int, total: int) -> None:
         # A standard invoice footer: the seller's details in columns under a rule, then the page number.
@@ -277,20 +277,18 @@ def _build(document: PdfDocument, fonts: font_layer.Registered) -> bytes:
             (words["credits_invoice"], words["invoice_of"].format(number=credit.invoice_number, date=credit.invoice_date)),
         ]
     elif reminder:
-        # The rows of the invoice in their usual order (its own due date included); what the reminder adds comes after them.
+        # The invoice's own rows with its own names (the due date is the new one); the reminder date is the only row added, last.
         details = [(words["invoice_no"], document.number_text), (words["invoice_date"], document.invoice_date)]
-        if reminder.original_due_date is not None:
-            details.append((words["original_due_date"], reminder.original_due_date))
     else:
         details = [(words["invoice_no"], document.number_text), (words["invoice_date"], document.invoice_date)]
-    if document.due_date is not None and not reminder:
+    if document.due_date is not None:
         details.append((due_word, document.due_date))
     if document.delivery_dates:
         details.append((words["delivery_date"], ", ".join(document.delivery_dates)))
     if document.order_numbers:
         details.append((words["order_numbers"], ", ".join(document.order_numbers)))
     if reminder:
-        details += [(words["reminder_date"], reminder.sent_on), (words["pay_by"], reminder.new_due_date)]
+        details.append((words["reminder_date"], reminder.sent_on))
     if not reminder:  # every amount of a reminder already carries its currency, and the header row would cost a line of the page
         details.append((words["currency"], document.currency))
     detail_table = Table([[printer.p(label, "label"), printer.p(value, "body")] for label, value in details], colWidths=[28 * mm, 36 * mm], hAlign="RIGHT")

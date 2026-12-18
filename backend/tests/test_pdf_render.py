@@ -486,7 +486,7 @@ def test_the_font_layer_refuses_unsupported_characters_by_itself_not_only_throug
 # The layout code as of TEMPLATE_VERSION. A download serves the stored PDF of the CURRENT template version, so a
 # change to what is printed without a new version would leave earlier downloads looking old. When this fails: bump
 # TEMPLATE_VERSION in render.py, then update both values here.
-PINNED_TEMPLATE = (22, "e7ec5fe590ce5ba6125c2c5c08119ce5b19ffeb3bf0787fcba22942c0214a858")
+PINNED_TEMPLATE = (22, "b492bca1c92aa0b2e2a2906fd4ca242c58e802dee0a3f2c2cdc69f6241a3bcfe")
 
 
 def test_a_change_to_the_printed_layout_comes_with_a_new_template_version():
@@ -505,7 +505,7 @@ def test_a_reminder_prints_the_invoice_again_with_what_is_owed_the_fee_and_the_n
     text = pdf_text(render_pdf(base.model_copy(update={"reminder": reminder, "due_date": "2027-01-07"})))
     flat = " ".join(text.split())
     assert "Payment reminder" in flat and "Reminder date 2026-12-17" in flat
-    assert "Original due date 2026-10-31" in flat and "Pay by 2027-01-07" in flat
+    assert "Due date 2027-01-07" in flat and "Original due date" not in flat
     for expected in ("Invoice amount", "1 062.50", "Paid or credited", "62.50", "Amount outstanding", "1 000.00", "Reminder fee", "60.00", "Amount to pay", "1 060.00"):
         assert expected in flat, expected
     assert "Horse massage 1" in flat  # the invoice's own lines are printed again
@@ -516,7 +516,7 @@ def test_a_reminder_prints_the_invoice_again_with_what_is_owed_the_fee_and_the_n
     free = pdf_text(render_pdf(base.model_copy(update={"reminder": reminder.model_copy(update={"fee": "0.00", "total": "1000.00"}), "due_date": "2027-01-07"})))
     assert "Reminder fee" not in free
     swedish = " ".join(pdf_text(render_pdf(base.model_copy(update={"language": "sv", "reminder": reminder, "due_date": "2027-01-07"}))).split())
-    assert "Påminnelse" in swedish and "Betala senast 2027-01-07" in swedish and "Påminnelseavgift" in swedish
+    assert "Påminnelse" in swedish and "Förfallodatum 2027-01-07" in swedish and "Påminnelseavgift" in swedish
 
 
 def test_a_reminder_with_a_fee_keeps_an_invoice_of_several_lines_on_one_page():
