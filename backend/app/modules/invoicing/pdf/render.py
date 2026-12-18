@@ -69,7 +69,7 @@ from app.modules.invoicing.pdf.labels import decimal_separator, labels
 # 21: a reminder's amounts (what was paid, what is owed, the fee) sit inside the "Att betala" box beside the customer instead of a separate
 #    table, so the invoice fits on one page. Everything else prints as in 20.
 # 22: no currency row in any header (every amount already carries its currency); a reminder's header has the invoice's own rows and names, its original due date and its date, then "Due date" = the new one.
-# 23: a reminder's payment box shows the days set on the reminder (today to its due date) as its payment terms, not the invoice's.
+# 23: the payment box's terms are the days between the printed dates: invoice date to due date, or on a reminder its date to the new due date.
 # 24: a reminder's header lists the invoice's own rows (including delivery and order) first; its date and the new due date come below them.
 TEMPLATE_VERSION = 24
 LOGO_MAX_WIDTH = 60 * mm
@@ -487,10 +487,11 @@ def _build(document: PdfDocument, fonts: font_layer.Registered) -> bytes:
         rows.append((due_word, document.due_date))
     if payment is not None:
         rows += [(words[key], value) for key, value in (("bankgiro", payment.bankgiro), ("plusgiro", payment.plusgiro), ("iban", payment.iban), ("bic", payment.bic)) if value]
-        if reminder:  # the days set on the reminder itself (today to its due date), not the invoice's own terms
-            days = (date.fromisoformat(reminder.new_due_date) - date.fromisoformat(reminder.sent_on)).days
+        if document.due_date is not None and (reminder or payment.terms_days is not None):  # the days between the dates printed here, so the terms never contradict the due date; an invoice states terms only when the organization uses them
+            start = reminder.sent_on if reminder else document.invoice_date
+            days = (date.fromisoformat(document.due_date) - date.fromisoformat(start)).days
             rows.append((words["terms"], words["terms_days"].format(days=days)))
-        elif payment.terms_days is not None:
+        elif payment.terms_days is not None:  # no due date recorded (older invoices): the setting that was stored
             rows.append((words["terms"], words["terms_days"].format(days=payment.terms_days)))
     pay_table = Table([[printer.p(label, "label"), printer.p(value, "body")] for label, value in rows], colWidths=[36 * mm, width - 36 * mm - 16])
     pay_table.setStyle(
