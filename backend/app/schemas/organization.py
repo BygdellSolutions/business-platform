@@ -162,7 +162,7 @@ class OrganizationRead(ProfileRead):
     invoice_email_subject: str | None = None
     invoice_email_message: str | None = None
     reminder_fee: MoneyOut = Decimal("0.00")
-    reminder_days: int = 10
+    reminder_days: int = 30
     has_logo: bool = False  # the picture itself is read from GET /api/organization/logo
     # The organization's current date in its time zone (UTC when none is set): the default for new dates.
     today: date

@@ -5,6 +5,7 @@ All notable changes to `business-platform` will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- A new organization's payment-reminder days start at 30 (they were 10); organizations that already exist keep their value. Migration c2e4a6b8d0f1 changes only the default.
 - Status colours now match everywhere: an invoice's return follow-up whose date has passed reads "Follow-up overdue" in red (it was amber "due"), a return case shows the same overdue/due badge, a journal entry's Draft/Finalized are badges, and Invoice draft, Waiting for delivery and Refund due use the same tones as their twins. Screens no longer write raw colours. Return, delivery, appointment, invitation and journal states are badges too, and an unpaid invoice past its due date shows a red Overdue badge. Yes/No values (Tracks stock, F-tax, custom yes/no fields, record history) are green/grey badges like Active/Inactive.
 - The weekly restore drill passes again: its synthetic owner now has the second factor that production requires (backup and restore were not at fault).
 - An owner or admin can finalize a journal draft that someone else last edited (it failed with a server error).
