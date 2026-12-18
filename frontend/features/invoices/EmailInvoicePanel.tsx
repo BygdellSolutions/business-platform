@@ -31,7 +31,8 @@ export function failureText(code: string | null): string {
   }
 }
 
-const STATUS_TEXT: Record<string, string> = { sent: "Sent", queued: "On its way", failed: "Not sent" };
+// "queued" is the mail service accepting the email to deliver it; the app never hears the final delivery, so for the person it is simply Sent.
+const STATUS_TEXT: Record<string, string> = { sent: "Sent", queued: "Sent", failed: "Not sent" };
 
 /**
  * Email an ISSUED invoice to the customer: the invoice's own PDF is attached, the email comes from the organization's name and replies go
