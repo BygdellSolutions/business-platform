@@ -36,7 +36,6 @@ Test each slice as it is built. Run the final 1,000-user acceptance tests after 
 
 Rows 1-9 of the audit are fixed. Still open:
 - [ ] Finding 25: inventory writes (incoming stock, adjustments, allocations) are not in the audit history; decide which events to record.
-- [ ] No cap on total stored document bytes per organization (horse documents are capped per horse only).
 - [ ] The invoiceable-orders list loads and prices the whole backlog on every request; page it.
 - [ ] The support confirmation email goes to an unverified address (anyone can make the sender domain mail a third party).
 - [ ] Rate-limit edge cases left out of the MFA fix: 22 (throttle check vs record atomicity for password guesses), 19 (global failure valve ignores known-source failures), 10 (anonymous spending of the per-address reset budget), and MFA challenges surviving a password change.
