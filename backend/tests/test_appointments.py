@@ -360,3 +360,19 @@ def test_an_older_booking_without_a_practitioner_still_reads_and_can_be_given_on
     other = _prac(world[3]["employee"][1])
     fixed = client.patch(f"/api/appointments/{booked['id']}", json=other, headers={**headers, "If-Match": f'"{older["version"]}"'})
     assert fixed.status_code == 200 and fixed.json()["practitioner_user_id"] == other["practitioner_user_id"]
+
+
+def test_a_done_appointment_cannot_be_reopened_by_moving_its_end(client: TestClient, world):
+    _, _, _, people = world
+    _, headers = people["employee"]
+    old = _book(client, headers, starts_at="2020-10-19T09:00:00+02:00", ends_at="2020-10-19T10:00:00+02:00")
+
+    # moving the end into the future would make the appointment "not done" and let it be cancelled or deleted afterwards
+    reopen = client.patch(f"/api/appointments/{old['id']}", json={"ends_at": "2030-10-19T10:00:00+02:00"}, headers={**headers, **_etag(old)})
+    assert reopen.status_code == 409 and reopen.json()["detail"]["code"] == "appointment_done"
+    # correcting it within the past still works, and so does moving an upcoming appointment
+    fixed = client.patch(f"/api/appointments/{old['id']}", json={"ends_at": "2020-10-19T10:30:00+02:00"}, headers={**headers, **_etag(old)})
+    assert fixed.status_code == 200
+    coming = _book(client, headers)
+    moved = client.patch(f"/api/appointments/{coming['id']}", json={"ends_at": "2030-10-21T11:00:00+02:00"}, headers={**headers, **_etag(coming)})
+    assert moved.status_code == 200

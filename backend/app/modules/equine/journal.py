@@ -27,6 +27,7 @@ from app.core.db import get_db
 from app.core.entity_registry import registry
 from app.core.org_time import FALLBACK_ZONE, organization_today
 from app.core.query import commit_and_refresh, contains_pattern, number_matches
+from app.core import history_access
 from app.core.tenant import TenantContext
 from app.core.tenant_scope import create_scoped, get_scoped_or_404, reference_error, scoped_select
 from app.core.versioning import ensure_current
@@ -38,6 +39,7 @@ router = APIRouter(prefix="/{horse_id}/journal", tags=["horse journal"])
 
 JOURNAL_ROLES = (Role.OWNER, Role.ADMIN, Role.EMPLOYEE)
 journal_access = roles_required(*JOURNAL_ROLES)
+history_access.restrict("horse_journal", JOURNAL_ROLES)  # the horse's history must not show the journal to roles that cannot open it
 CHANGE_ANY = (Role.OWNER, Role.ADMIN)
 PREVIEW_LENGTH = 160
 # What the horse's history records of an entry. The text and the marks are the journal's own content and are not copied into the

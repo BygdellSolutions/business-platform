@@ -17,6 +17,9 @@ All notable changes to `business-platform` will be documented in this file.
 - "Forgot password?" on the sign-in page: an emailed, single-use link (30 minutes) to choose a new password, with the same answer whether or not the address has an account, limits per address and per source, and a "your password was changed" notice. Needs a running job worker (`deploy/coolify/worker.yml`) to send anything.
 
 ### Security
+- The change history no longer shows a horse's journal events to roles that cannot open the journal (accountant, viewer); a module registers such a restriction with `core/history_access.py`.
+- A finished appointment can no longer be reopened by moving its end into the future, which used to let it be cancelled or deleted afterwards.
+- Invoice and receipt emails take a per-organization lock while the daily allowance is counted, so emails sent at the same moment can no longer all pass the limit together.
 - Turning the second factor on or off now ends the person's other sessions (the one used stays): a session started with the password alone no longer becomes a second-factor session just because the factor was switched on later.
 - Wrong second-factor codes are counted per person and per source, and the lock across all sources no longer applies to a source that already signed in as that person, so someone who knows only a password cannot keep the owner out of the MFA step. The failure count is now taken under the person's MFA row lock and a wrong code counts against its challenge in the same commit, so parallel guesses can no longer exceed the budgets.
 - A password change or reset that commits while a login is verifying the old password now stops that login from starting a session (and from overwriting the new hash).

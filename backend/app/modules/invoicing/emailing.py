@@ -350,6 +350,7 @@ def email_invoice(
     elif payload.reminder_fee is not None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=[{"loc": ["body", "reminder_due_date"], "msg": "A reminder fee needs a new date to pay by.", "type": "value_error"}])
 
+    sent_mod.lock_allowance(db, ctx.organization_id)  # held until the email row is committed below
     sent_today = sent_mod.emails_since(db, ctx.organization_id, clock.utcnow() - timedelta(days=1))  # invoices and receipts share the allowance
     if sent_today >= settings.invoice_emails_per_day:
         raise HTTPException(
