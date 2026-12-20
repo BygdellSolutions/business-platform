@@ -155,6 +155,10 @@ def _invoiceable_sorts() -> dict:
     }
 
 
+# How many candidate orders are priced in one go while a page of the invoiceable list is filled.
+PRICING_CHUNK = 200
+
+
 @invoiceable_router.get("", response_model=list[InvoiceableTransaction])
 def list_invoiceable_transactions(
     customer_id: uuid.UUID | None = None,
@@ -183,19 +187,22 @@ def list_invoiceable_transactions(
     if date_to is not None:
         query = query.where(Transaction.transaction_date <= date_to)
     newest_first = (Transaction.transaction_date.desc(), Transaction.created_at.desc(), Transaction.id)
-    # shortcut: what was delivered is Inventory's, so "something to invoice now" is decided in Python over every
-    # candidate (completed, not fully invoiced) and paged after that; fine while the backlog is hundreds of orders,
-    # move the delivered figures into SQL (an Inventory sort-style expression hook) if it grows to many thousands.
+    # shortcut: what was delivered is Inventory's, so "something to invoice now" is decided in Python, in the sort order, and only
+    # as far as the page reaches (see PRICING_CHUNK). The candidate rows are still all read (no lines, no pricing); move the
+    # delivered figures into SQL (an Inventory sort-style expression hook) if the backlog grows to many thousands.
     candidates = db.execute(sorted_by(query, sort, _invoiceable_sorts(), newest_first)).all()
-    extra = []
-    if customer_id is not None:
-        extra.append(Transaction.billing_customer_id == customer_id)
-    if date_from is not None:
-        extra.append(Transaction.transaction_date >= date_from)
-    if date_to is not None:
-        extra.append(Transaction.transaction_date <= date_to)
-    parts_of = _parts_of(db, ctx, [tx for tx, _ in candidates], scope=_ready_scope(ctx, *extra))
-    rows = [(tx, customer) for tx, customer in candidates if parts_of.get(tx.id)][page.offset : page.offset + page.limit]
+    # Priced a chunk at a time and only until the page is full, so a long backlog costs about one page, not every order.
+    # Nothing is hidden: a later page simply reads further down the same order.
+    wanted = page.offset + page.limit
+    ready: list[tuple[Transaction, Customer, list[delivery.Part]]] = []
+    for start in range(0, len(candidates), PRICING_CHUNK):
+        chunk = candidates[start : start + PRICING_CHUNK]
+        chunk_parts = _parts_of(db, ctx, [tx for tx, _ in chunk])
+        ready.extend((tx, customer, chunk_parts[tx.id]) for tx, customer in chunk if chunk_parts.get(tx.id))
+        if len(ready) >= wanted:
+            break
+    parts_of = {tx.id: parts for tx, _, parts in ready}
+    rows = [(tx, customer) for tx, customer, _ in ready[page.offset : wanted]]
     result = []
     for tx, customer in rows:
         totals = calculate_totals(parts_of[tx.id])

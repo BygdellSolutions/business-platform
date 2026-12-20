@@ -5,7 +5,7 @@ deployment with no provider yet loses nothing; the ticket says what happened to 
 (`admin support-tickets`) and resend it (`admin support-resend`).
 
 Two emails are sent per ticket: the message to the support inbox (Reply-To is the sender, the ticket number is in the subject so
-replies stay together), and a short confirmation to the sender with the ticket number. The confirmation holds fixed text only and
+replies stay together), and, for a signed-in sender only, a short confirmation to the account's own address with the ticket number. The confirmation holds fixed text only and
 never repeats what the sender wrote, so the form cannot be used to send someone else's words to a third person.
 """
 
@@ -89,9 +89,9 @@ def _to_support(ticket: SupportTicket) -> mail.EmailMessage:
     )
 
 
-def _confirmation(ticket: SupportTicket) -> mail.EmailMessage:
+def _confirmation(ticket: SupportTicket, address: str) -> mail.EmailMessage:
     return mail.EmailMessage(
-        to=[ticket.email],
+        to=[address],
         subject=f"We got your message [{ticket.reference}]",
         text=(
             f"Thank you for writing to support. Your ticket number is {ticket.reference}.\n\n"
@@ -108,7 +108,10 @@ def deliver(db: Session, ticket: SupportTicket) -> None:
     to_support = mail.send(_to_support(ticket))
     status = "sent" if to_support.code == "sent" else "queued" if to_support.code == "queued" else "not_configured" if to_support.code == "not_configured" else "failed"
     # The confirmation is only worth sending when support itself was reached; otherwise the sender would be told "we got it" falsely.
-    confirmation = mail.send(_confirmation(ticket)) if to_support.ok else None
+    # Only a signed-in sender gets one, and at the ACCOUNT's own address: the address typed into the form is not verified, so mailing
+    # it would let anyone make this domain write to a stranger. An anonymous sender still sees the ticket number on the page.
+    account = db.get(User, ticket.user_id) if ticket.user_id is not None else None
+    confirmation = mail.send(_confirmation(ticket, account.email)) if to_support.ok and account is not None and account.is_active else None
     db.execute(
         update(SupportTicket)
         .where(SupportTicket.id == ticket.id)

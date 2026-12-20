@@ -191,3 +191,17 @@ def test_a_viewer_cannot_change_a_delivery(client: TestClient, db_session: Sessi
     incoming_id = client.post("/api/inventory/incoming", json={"item_id": str(item.id), "quantity": "1"}, headers=owner).json()["id"]
     refused = client.patch(f"/api/inventory/incoming/{incoming_id}", json={"expected_on": "2026-11-02"}, headers={"X-Dev-User-Email": viewer.email})
     assert refused.status_code == 403
+
+
+def test_stock_on_its_way_is_recorded_in_the_items_history(client: TestClient, db_session: Session):
+    org, owner = _world(db_session)
+    item = _product(db_session, org)
+    incoming_id = client.post("/api/inventory/incoming", json={"item_id": str(item.id), "quantity": "10"}, headers=owner).json()["id"]
+    assert client.patch(f"/api/inventory/incoming/{incoming_id}", json={"expected_on": "2026-10-20"}, headers=owner).status_code == 200
+    assert client.post(f"/api/inventory/incoming/{incoming_id}/receive", json={"quantity": "4"}, headers=owner).status_code == 200
+    assert client.post(f"/api/inventory/incoming/{incoming_id}/cancel", headers=owner).status_code == 200
+
+    events = client.get("/api/history", params={"entity_type": "item", "entity_id": str(item.id)}, headers=owner).json()["events"]
+    mine = [e for e in events if e["entity_type"] == "incoming_stock"]
+    assert [e["action"] for e in reversed(mine)] == ["created", "updated", "updated", "updated"]  # created, dated, received, cancelled
+    assert "cancelled_at" in mine[0]["changes"] and mine[1]["changes"]["received"]["to"] == "4.000"

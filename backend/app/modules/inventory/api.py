@@ -7,7 +7,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import Sorting, refuse_sort, sorting
-from app.core import clock
+from app.core import audit, clock
 from app.core.authz import record_writer
 from app.core.db import get_db
 from app.core.entity_registry import registry
@@ -75,6 +75,8 @@ def adjust_stock(
     return _stock_read(db, ctx, item)
 
 
+# What the item's history records of stock on its way. Stock that is on hand has its own append-only ledger (StockMovement).
+INCOMING_AUDIT = "incoming_stock"
 STOCK_ITEMS_SHOWN = 500
 
 
@@ -401,6 +403,8 @@ def create_incoming(payload: IncomingCreate, ctx: TenantContext = Depends(record
             reference_error("supplier_id", "This supplier is inactive; activate it or choose another", "reference.inactive")
     row = IncomingStock(organization_id=ctx.organization_id, created_by=ctx.user.id, **payload.model_dump())
     db.add(row)
+    db.flush()
+    audit.created(db, ctx, row, INCOMING_AUDIT, context=("item", item.id))
     db.commit()
     return _incoming_read(row, item.name, item.unit, ctx.user.name, supplier)
 
@@ -415,8 +419,7 @@ def update_incoming(
     values = payload.model_dump(exclude_unset=True)
     if "expected_on" in values and (row.cancelled_at is not None or row.received >= row.quantity):
         raise HTTPException(status.HTTP_409_CONFLICT, detail="This delivery is no longer expected")
-    for key, value in values.items():
-        setattr(row, key, value)
+    audit.set_audited(db, ctx, row, INCOMING_AUDIT, values, context=("item", row.item_id))
     db.commit()
     item = db.get(Item, row.item_id)
     return _incoming_read(row, item.name, item.unit, _author(db, row.created_by), _supplier(db, row))
@@ -436,7 +439,7 @@ def receive_incoming(
         reference_error("quantity", f"Only {remaining.normalize():f} are still expected on this delivery", "incoming.too_much")
     item = service.lock_items(db, ctx, [row.item_id])[row.item_id]
     service.record_movement(db, ctx, item, quantity, MovementReason.RECEIPT, note=payload.note, incoming_stock_id=row.id)
-    row.received = row.received + quantity
+    audit.set_audited(db, ctx, row, INCOMING_AUDIT, {"received": row.received + quantity}, context=("item", row.item_id))
     db.commit()
     return _incoming_read(row, item.name, item.unit, _author(db, row.created_by), _supplier(db, row))
 
@@ -447,8 +450,7 @@ def cancel_incoming(incoming_id: uuid.UUID, ctx: TenantContext = Depends(record_
     row = get_scoped_or_404(db, ctx, IncomingStock, incoming_id, for_update=True)
     if row.cancelled_at is not None or row.received >= row.quantity:
         raise HTTPException(status.HTTP_409_CONFLICT, detail="This delivery is no longer expected")
-    row.cancelled_at = clock.utcnow()
-    row.cancelled_by = ctx.user.id
+    audit.set_audited(db, ctx, row, INCOMING_AUDIT, {"cancelled_at": clock.utcnow(), "cancelled_by": ctx.user.id}, context=("item", row.item_id))
     db.commit()
     item = db.get(Item, row.item_id)
     return _incoming_read(row, item.name, item.unit, _author(db, row.created_by), _supplier(db, row))
