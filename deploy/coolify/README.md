@@ -1,6 +1,6 @@
 # Coolify deployment definitions (D5 staging rehearsal)
 
-Under review on the `d5-staging` branch. One Coolify **Docker Compose** resource per file, built from this repository.
+In use on staging; every Coolify app builds from `main`. One Coolify **Docker Compose** resource per file, built from this repository.
 
 ## Why one resource per process
 
