@@ -18,6 +18,7 @@ All notable changes to `business-platform` will be documented in this file.
 ### Security
 - Optional `TRUST_CF_CONNECTING_IP`: behind a Cloudflare Tunnel the visitor's own address is used for login, setup, reset and support limits instead of one shared one.
 - A set-password link no longer signs in a person who has two-factor authentication: they set the password and then sign in with their code.
+- The logo upload decodes only PNG and JPEG (Pillow `formats=`) and Pillow is raised to 13.0.0: a crafted image could otherwise stall the shared API process or exhaust its memory for every organization.
 
 ### Changed
 - A return no longer shows two boxes. In the invoices list every open return reads "Open · follow up 16 Oct" (the box says Overdue in red or Due in amber when the date has passed or is today, otherwise Open); on a return card the date text is coloured and ends in "(overdue)" or "(due)"; the Follow-ups page has its own Status column. The rule is in `docs/status-colours.md`.
