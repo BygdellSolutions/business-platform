@@ -35,9 +35,9 @@ def normalize(raw: bytes) -> NormalizedLogo:
         raise InvalidLogo(f"The file is larger than {MAX_UPLOAD_BYTES // 1000} KB.")
     Image.MAX_IMAGE_PIXELS = MAX_SOURCE_SIDE * MAX_SOURCE_SIDE  # Pillow refuses (DecompressionBombError) at twice this
     try:
-        with Image.open(io.BytesIO(raw)) as image:
-            if image.format not in ALLOWED_FORMATS:
-                raise InvalidLogo("The logo must be a PNG or JPEG image.")
+        # formats= keeps Pillow from trying every other decoder on attacker bytes (the animated/odd formats are where its
+        # memory and time blow-ups have been); anything else raises UnidentifiedImageError.
+        with Image.open(io.BytesIO(raw), formats=sorted(ALLOWED_FORMATS)) as image:
             if max(image.size) > MAX_SOURCE_SIDE:
                 raise InvalidLogo(f"The image is larger than {MAX_SOURCE_SIDE} x {MAX_SOURCE_SIDE} pixels.")
             image.load()
