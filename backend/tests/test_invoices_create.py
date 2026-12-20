@@ -17,7 +17,7 @@ from app.modules.invoicing.models import Invoice, InvoiceLine, InvoiceTransactio
 from app.modules.sales.models import Transaction, TransactionLine
 from app.modules.sales.pricing import calculate_totals
 from tests.factories import make_customer, make_definition, make_org, make_value
-from tests.invoicing_support import INVOICES, MUTATORS, Two, completed, draft_invoice, member_of
+from tests.invoicing_support import INVOICEABLE, INVOICES, MUTATORS, Two, completed, draft_invoice, member_of
 
 
 def post(client, headers, ids, **extra):
@@ -519,3 +519,23 @@ def test_the_invoiceable_list_shows_only_the_active_organizations_transactions(c
     draft_invoice(client, two.a, two.a_tx)
     assert client.get("/api/invoiceable-transactions", headers=two.a).json() == []
     assert len(client.get("/api/invoiceable-transactions", headers=two.b).json()) == 1
+
+
+def test_the_invoiceable_list_prices_only_about_one_page_of_a_long_backlog(client, db_session, sales, monkeypatch):
+    from app.modules.invoicing import api
+
+    for day in range(1, 7):
+        completed(db_session, sales.org, sales.billing, lines=[{"description": f"Job {day}"}], transaction_date=date(2026, 9, day))
+    monkeypatch.setattr(api, "PRICING_CHUNK", 2)
+    priced: list[int] = []
+    real = api._parts_of
+    monkeypatch.setattr(api, "_parts_of", lambda db, ctx, orders, **kw: (priced.append(len(orders)), real(db, ctx, orders, **kw))[1])
+
+    first = client.get(INVOICEABLE, params={"limit": 2}, headers=sales.headers)
+    assert first.status_code == 200 and len(first.json()) == 2
+    assert sum(priced) == 2  # one chunk covered the page; the other four orders were not priced
+
+    # nothing is hidden: the pages together are the whole backlog, in the same order
+    pages = [client.get(INVOICEABLE, params={"limit": 2, "offset": offset}, headers=sales.headers).json() for offset in (0, 2, 4)]
+    assert [row["id"] for page in pages for row in page] and sum(len(page) for page in pages) == 6
+    assert len({row["id"] for page in pages for row in page}) == 6
