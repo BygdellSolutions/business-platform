@@ -105,6 +105,8 @@ class HorseNote(TenantOwned, Authored, Base):
 
 DOCUMENT_MAX_BYTES = 10 * 1024 * 1024
 DOCUMENT_MAX_PER_HORSE = 100
+# All of one organization's horse documents together (they live in the database and in every backup): far above real use, so only a runaway client reaches it.
+DOCUMENT_MAX_BYTES_PER_ORGANIZATION = 1024 * 1024 * 1024
 DOCUMENT_TYPES = ("application/pdf", "image/jpeg", "image/png", "image/webp")
 
 

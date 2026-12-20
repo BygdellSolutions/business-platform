@@ -18,7 +18,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session, defer
 
 from app.core import audit, rate_limit
@@ -28,7 +28,7 @@ from app.core.query import commit_and_refresh
 from app.core.tenant import TenantContext, get_tenant_context
 from app.core.tenant_scope import create_scoped, get_scoped_or_404, scoped_select
 from app.models import User
-from app.modules.equine.models import DOCUMENT_MAX_BYTES, DOCUMENT_MAX_PER_HORSE, DOCUMENT_TYPES, Horse, HorseDocument
+from app.modules.equine.models import DOCUMENT_MAX_BYTES, DOCUMENT_MAX_BYTES_PER_ORGANIZATION, DOCUMENT_MAX_PER_HORSE, DOCUMENT_TYPES, Horse, HorseDocument
 
 router = APIRouter()
 
@@ -138,6 +138,11 @@ def upload_document(
     )
     if (count or 0) >= DOCUMENT_MAX_PER_HORSE:
         raise _invalid(f"A horse can have at most {DOCUMENT_MAX_PER_HORSE} documents.", "too_many_documents")
+    # One upload at a time per organization while its total is read, so uploads to different horses cannot all pass the same total.
+    db.execute(text("select pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": f"horse-documents:{ctx.organization_id}"})
+    stored = db.scalar(select(func.coalesce(func.sum(HorseDocument.byte_size), 0)).where(HorseDocument.organization_id == ctx.organization_id))
+    if (stored or 0) + len(content) > DOCUMENT_MAX_BYTES_PER_ORGANIZATION:
+        raise _invalid("This organization has reached the limit for stored documents. Delete some to upload more.", "documents_full")
     document = create_scoped(
         db,
         ctx,

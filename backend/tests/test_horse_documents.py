@@ -265,3 +265,15 @@ def test_a_horse_has_at_most_one_hundred_documents(client: TestClient, db_sessio
     refused = _upload(client, owner, horse)
     assert refused.status_code == 422 and refused.json()["detail"]["code"] == "too_many_documents"
     assert db_session.scalar(select(HorseDocument.id).where(HorseDocument.organization_id == org.id).limit(1)) is not None
+
+
+def test_an_organization_stops_at_its_total_of_stored_documents(client: TestClient, db_session: Session, monkeypatch):
+    from app.modules.equine import documents
+
+    org, owner = _world(db_session)
+    first, second = _horse(db_session, org), _horse(db_session, org)
+    monkeypatch.setattr(documents, "DOCUMENT_MAX_BYTES_PER_ORGANIZATION", len(PDF) * 2)
+    assert _upload(client, owner, first).status_code == 201
+    assert _upload(client, owner, second).status_code == 201  # a different horse: the total is the organization's
+    refused = _upload(client, owner, first)
+    assert refused.status_code == 422 and refused.json()["detail"]["code"] == "documents_full"
