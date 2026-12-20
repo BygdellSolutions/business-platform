@@ -107,6 +107,7 @@ def run(argv: list[str] | None = None) -> int:
     parser.add_argument("--label", required=True, help="a non-sensitive environment label recorded in the manifest, e.g. production")
     parser.add_argument("--git-revision", default=os.environ.get("APP_GIT_REVISION", ""), help="the application revision, if known")
     args = parser.parse_args(argv)
+    os.umask(0o077)  # the dump and its manifest hold every organization's data: only the account that runs the backup may read them
     configure_logging("backup")
     started = time.monotonic()
     output: Path = args.output

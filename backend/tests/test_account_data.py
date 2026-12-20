@@ -49,7 +49,7 @@ def test_nothing_secret_and_nothing_about_other_people_is_in_it(session_client, 
     now = clock.utcnow()
     mfa_service.begin_enrollment(db_session, user, now)
     seed = db_session.get(__import__("app.models.auth", fromlist=["UserMfa"]).UserMfa, user.id).seed
-    mfa_service.confirm_enrollment(db_session, user, mfa.hotp(mfa.derive_secret(seed), mfa.step_of(now)), now, "10.0.0.1")
+    mfa_service.confirm_enrollment(db_session, user, mfa.hotp(mfa.derive_secret(seed), mfa.step_of(now)), now, "10.0.0.1", keep_session_id=handle.session.id)
 
     text_of_copy = json.dumps(session_client.get(EXPORT, headers=handle.read_headers).json())
 

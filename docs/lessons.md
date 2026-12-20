@@ -192,3 +192,11 @@ heading against its cells; when a display bug is reported, search every screen f
 Account mail comes from `noreply@bygdell.solutions`; support mail from `support@bygdell.solutions`, which the owner routes to
 their inbox. A new kind of mail asks which address it is from before reusing the default.
 - **A status has one colour wherever it appears, chosen by meaning.** An overdue return follow-up was amber while the journal's overdue follow-up was red, because each screen picked its own. Use the tones and `dueState` in `lib/status.ts` (table: `docs/status-colours.md`); a test rejects raw colour classes.
+
+## CI is the full test pass; do not duplicate it locally (2026-12-20)
+
+Before a pull request I ran the full backend suite locally "because the change touched permissions", although CI runs that same full
+suite (plus both Playwright suites and the container tests) before any merge, and the merge cannot bypass it. The owner reminded me
+of the earlier decision to let CI do the heavy lifting.
+Rule: locally run only the tests the change affects, plus the frontend typecheck, lint and affected unit tests, and the new tests'
+fault injection. Never run the full backend suite locally to "be safe"; CI is that safety net. Say in the report what was left to CI.

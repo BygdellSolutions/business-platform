@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
+from app.core import history_access
 from app.core.db import get_db
 from app.core.tenant import TenantContext, get_tenant_context
 from app.models import AuditEvent, User
@@ -51,11 +52,13 @@ def read_history(
     ctx: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(get_db),
 ) -> History:
+    hidden = [~AuditEvent.entity_type.startswith(prefix) for prefix in history_access.hidden_prefixes(ctx.role)]
     rows = db.execute(
         select(AuditEvent, User)
         .outerjoin(User, User.id == AuditEvent.actor_user_id)
         .where(
             AuditEvent.organization_id == ctx.organization_id,
+            *hidden,
             or_(
                 and_(AuditEvent.entity_type == entity_type, AuditEvent.entity_id == entity_id),
                 and_(AuditEvent.context_type == entity_type, AuditEvent.context_id == entity_id),

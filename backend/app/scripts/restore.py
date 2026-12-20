@@ -142,7 +142,9 @@ def run(argv: list[str] | None = None) -> int:
         log(logging.INFO, "restore_started", database=target.database, dump=args.dump.name, dump_bytes=manifest["dump"]["bytes"])
         restored = pgtools.run_client(restore_command, [*RESTORE_OPTIONS, f"--dbname={target.database}", str(args.dump)], target)
         if restored.returncode != 0:
-            raise RuntimeError("pg_restore failed: " + pgtools.scrub(restored.stderr, secrets))
+            # Only the first line: pg_restore's DETAIL and CONTEXT lines quote the rows it could not load, which are tenant data.
+            first_line = (pgtools.scrub(restored.stderr, secrets).strip().splitlines() or [""])[0]
+            raise RuntimeError(f"pg_restore failed (exit {restored.returncode}): {first_line}")
 
         engine = migration.migration_engine(psycopg_url(target))
         try:

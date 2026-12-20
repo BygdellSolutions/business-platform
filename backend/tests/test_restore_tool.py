@@ -187,6 +187,8 @@ def test_a_failed_pg_restore_exits_nonzero_and_leaks_no_credential(restore_world
         output = result.stdout + result.stderr
         assert restore_world.passwords["owner"] not in output and "10.9.8.7" not in output and "postgresql://" not in output
         assert table_count(restore_world, target.database) == 0
+        # pg_restore's DETAIL and CONTEXT lines quote the rows it could not load (tenant data): only the first line and the exit code are logged
+        assert "pg: detail" not in output and "(exit 1)" in result.stdout
 
 
 def test_the_tool_prints_no_credential_on_success_or_refusal(restore_world, backup_files):

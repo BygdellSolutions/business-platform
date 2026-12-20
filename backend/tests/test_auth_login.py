@@ -330,3 +330,26 @@ def test_security_events_cannot_be_updated_and_recent_ones_cannot_be_deleted(ses
         with pytest.raises(Exception, match="security events"):
             db_session.execute(text(statement))
         savepoint.rollback()
+
+
+def test_a_password_changed_while_a_login_was_verifying_does_not_start_a_session_with_the_old_password(session_client, db_session, monkeypatch):
+    from sqlalchemy import update
+
+    from app.core import auth_service
+    from app.models.auth import UserCredential
+
+    user = login_user(db_session)
+    real_lock = auth_service.lock_user
+
+    def changed_meanwhile(db, user_id):
+        # the owner's password change commits after the old password was verified and before this login takes the user lock
+        db.execute(update(UserCredential).where(UserCredential.user_id == user_id).values(password_hash=passwords.hash_password(OTHER_PASSWORD)))
+        return real_lock(db, user_id)
+
+    monkeypatch.setattr(auth_service, "lock_user", changed_meanwhile)
+    response = login(session_client, user.email, PASSWORD)
+
+    assert response.status_code == 401
+    assert active_sessions(db_session, user) == []
+    db_session.expire_all()
+    assert passwords.verify(db_session.get(UserCredential, user.id).password_hash, OTHER_PASSWORD)  # the change was not undone

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.auth import _busy, _throttled, session_mode_only
-from app.core import auth_service, clock, mfa_policy, mfa_service, reauth, security_events
+from app.core import auth_service, clock, mfa_policy, mfa_service, reauth, security_events, sessions
 from app.core.auth import get_current_user
 from app.core.db import get_db
 from app.models import User
@@ -57,7 +57,7 @@ def enroll(payload: MfaPasswordRequest, request: Request, user: User = Depends(g
 def confirm(payload: MfaCodeRequest, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> RecoveryCodes:
     """The person typed a code from the app: the second factor is on. The recovery codes are shown ONCE, in this answer."""
     try:
-        codes = mfa_service.confirm_enrollment(db, user, payload.code, clock.utcnow(), security_events.client_source(request))
+        codes = mfa_service.confirm_enrollment(db, user, payload.code, clock.utcnow(), security_events.client_source(request), keep_session_id=sessions.current_session(request).id)
     except mfa_service.InvalidCode:
         raise _invalid_code()
     except mfa_service.AlreadyEnabled:
@@ -89,7 +89,7 @@ def disable(payload: MfaCodeRequest, request: Request, user: User = Depends(get_
     if mfa_policy.required_for_user(db, user):
         raise HTTPException(status.HTTP_409_CONFLICT, detail={"code": "required", "message": "Your role requires a second factor."})
     try:
-        mfa_service.disable(db, user, payload.code, clock.utcnow(), security_events.client_source(request))
+        mfa_service.disable(db, user, payload.code, clock.utcnow(), security_events.client_source(request), keep_session_id=sessions.current_session(request).id)
     except mfa_service.InvalidCode:
         raise _invalid_code()
     except mfa_service.NotEnabled:

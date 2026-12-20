@@ -3,6 +3,7 @@ import "server-only";
 import type { History } from "@/lib/api/types";
 import { REFERENCE_FIELDS } from "@/lib/history-labels";
 import { serverRead, serverReadOrNull } from "@/lib/server-api";
+import { isUuid } from "@/lib/uuid";
 
 export interface RecordHistoryData {
   history: History;
@@ -22,7 +23,7 @@ export async function readRecordHistory(orgId: string, entityType: string, entit
     for (const [field, change] of Object.entries(event.changes)) {
       const area = REFERENCE_FIELDS[field];
       if (!area) continue;
-      for (const value of [change.from, change.to]) if (typeof value === "string") wanted.set(value, area);
+      for (const value of [change.from, change.to]) if (typeof value === "string" && isUuid(value)) wanted.set(value, area); // a history value is data (a custom field can hold any text): only an id is ever put in a path
     }
   }
   // People are not records with a page of their own: their names come from the organization's member list.

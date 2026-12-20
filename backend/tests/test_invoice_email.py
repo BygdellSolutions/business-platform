@@ -302,3 +302,23 @@ def test_another_organizations_email_never_marks_my_invoice(client: TestClient, 
     send(client, two.b, theirs)
     assert _list(client, two.a)[mine["id"]]["emailed"] is False
     assert _list(client, two.b)[theirs["id"]]["emailed"] is True
+
+
+def test_the_daily_allowance_is_counted_by_one_sender_at_a_time():
+    """Two sends at the same moment must not both read the same count: the second waits for the first one's committed row."""
+    from sqlalchemy import text
+
+    from app.core.db import SessionLocal
+    from app.modules.invoicing import sent
+
+    from uuid import uuid4
+
+    org_id = uuid4()
+    probe = text("select pg_try_advisory_xact_lock(hashtextextended(:key, 0))")
+    with SessionLocal() as first, SessionLocal() as second:
+        sent.lock_allowance(first, org_id)
+        assert second.scalar(probe, {"key": f"email-allowance:{org_id}"}) is False  # held until the first sender's transaction ends
+        second.rollback()
+        first.rollback()
+        assert second.scalar(probe, {"key": f"email-allowance:{org_id}"}) is True
+        second.rollback()

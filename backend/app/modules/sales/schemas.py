@@ -20,6 +20,7 @@ Description = Annotated[str, StringConstraints(strip_whitespace=True, min_length
 Unit = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=32)]
 
 MAX_LINES_PER_REQUEST = 200
+MAX_LINES_PER_ORDER = 500
 
 # As with every tenant-owned resource: no organization_id field and extra="forbid".
 # Amounts (net/VAT/gross) and status are never accepted from the client: amounts are

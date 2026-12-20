@@ -132,6 +132,7 @@ def email_receipt(
             detail=[{"loc": ["body", "to"], "msg": "Enter an email address the receipt can be sent to, like name@example.com.", "type": "value_error"}],
         )
     facts = _facts(db, ctx, transaction_id)
+    sent.lock_allowance(db, ctx.organization_id)  # held until the email row is committed below
     if sent.emails_since(db, ctx.organization_id, clock.utcnow() - timedelta(days=1)) >= settings.invoice_emails_per_day:
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,

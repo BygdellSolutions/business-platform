@@ -153,7 +153,7 @@ def support_tickets_report(db: Session) -> list[str]:
     from app.core import support
 
     return [
-        f"{t.reference}  {t.created_at:%Y-%m-%d %H:%M}  email={t.email_status}{'/' + t.email_error if t.email_error else ''}  {t.email}  {t.message[:60]!r}"
+        f"{t.reference}  {t.created_at:%Y-%m-%d %H:%M}  email={t.email_status}{'/' + _plain(t.email_error) if t.email_error else ''}  {_plain(t.email)}  {_plain(t.message[:60])!r}"
         for t in support.open_tickets(db)
     ]
 
@@ -167,14 +167,19 @@ def _ticket(db: Session, reference: str):
     return ticket
 
 
+def _plain(text: str | None) -> str:
+    """Text from the anonymous support form, safe to print: control characters (terminal escape sequences) are shown as \\x1b, not run."""
+    return "".join(ch if ch.isprintable() or ch in "\n\t" else ch.encode("unicode_escape").decode() for ch in (text or ""))
+
+
 def support_show(db: Session, *, reference: str) -> str:
     t = _ticket(db, reference)
     lines = [
         f"{t.reference}  {t.status}  {t.created_at.isoformat()}",
-        f"From: {t.name or '-'} <{t.email}>  signed in: {'yes' if t.user_id else 'no'}",
-        f"Email to support: {t.email_status} {t.email_error or ''}  confirmation: {t.confirmation_status or '-'}",
+        f"From: {_plain(t.name) or '-'} <{_plain(t.email)}>  signed in: {'yes' if t.user_id else 'no'}",
+        f"Email to support: {t.email_status} {_plain(t.email_error)}  confirmation: {t.confirmation_status or '-'}",
         "",
-        t.message,
+        _plain(t.message),
     ]
     return chr(10).join(lines)
 

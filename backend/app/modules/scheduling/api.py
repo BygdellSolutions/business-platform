@@ -226,6 +226,13 @@ def update_appointment(
     values = {field: getattr(payload, field) for field in payload.model_fields_set if field not in ("subjects", "items", "cancel_order")}
     if payload.status == CANCELLED:
         _refuse_if_done(appointment)
+    new_end = values.get("ends_at")
+    if appointment.status != CANCELLED and appointment.ends_at <= utcnow() < (new_end or appointment.ends_at):
+        # Otherwise moving the end first would reopen it and the guard above (which reads the stored end) would let it be cancelled or deleted.
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail={"code": "appointment_done", "message": "This appointment is done, so its end cannot be moved to a later time. You can still correct its details."},
+        )
     if payload.cancel_order:
         if payload.status != CANCELLED or appointment.status == CANCELLED:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="cancel_order only goes with cancelling an appointment that is booked")

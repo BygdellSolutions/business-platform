@@ -647,3 +647,18 @@ def test_the_list_uses_the_index_for_the_default_order(db_session: Session, worl
     )
     assert "ix_horse_journal_entries_horse_visit" in plan, plan  # not a scan of the whole table, and no sort of every entry
     assert "Sort" not in plan.split("Index")[0] or "Incremental Sort" in plan, plan
+
+
+def test_the_horse_history_hides_journal_events_from_roles_without_a_journal(client: TestClient, world):
+    _, horse, people = world
+    _create(client, horse, people["employee"], visit_at="2030-01-01T09:00:00+00:00")
+
+    def kinds(role: str) -> set[str]:
+        response = client.get("/api/history", params={"entity_type": "horse", "entity_id": str(horse.id)}, headers=people[role])
+        assert response.status_code == 200, response.text
+        return {event["entity_type"] for event in response.json()["events"]}
+
+    for role in ("owner", "admin", "employee"):
+        assert "horse_journal_entry" in kinds(role)
+    for role in ("accountant", "viewer"):
+        assert not {kind for kind in kinds(role) if kind.startswith("horse_journal")}

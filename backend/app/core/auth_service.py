@@ -148,11 +148,14 @@ def login(db: Session, *, email: str, password: str, source: str, user_agent: st
 
     if valid:
         locked = lock_user(db, user.id)  # 6
-        if locked is None or not locked.is_active:
+        # Re-read the credential under the lock: a password change or reset that committed while this request was verifying
+        # leaves a different hash, and the old password must not start a session that the change just ended.
+        current = db.scalar(select(UserCredential.password_hash).where(UserCredential.user_id == locked.id).execution_options(populate_existing=True)) if locked is not None else None
+        if locked is None or not locked.is_active or current != stored:
             valid = False
         else:
             if new_hash is not None:
-                db.execute(update(UserCredential).where(UserCredential.user_id == locked.id).values(password_hash=new_hash))
+                db.execute(update(UserCredential).where(UserCredential.user_id == locked.id, UserCredential.password_hash == stored).values(password_hash=new_hash))
             if mfa_service.is_enabled(db, locked.id):
                 token, expires_at = mfa_service.create_challenge(db, locked, now, source)
                 db.commit()
