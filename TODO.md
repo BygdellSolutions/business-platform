@@ -32,6 +32,16 @@ Test each slice as it is built. Run the final 1,000-user acceptance tests after 
 
 **Later unless required by the launch scope:** advanced supplier purchasing, bank matching/Swish, receipt-printer support, rich journal attachments, advanced admin reporting (A3–A5 and later dashboard items), a cache service and AI. Introduce object storage and PgBouncer when measured needs justify them.
 
+## Security audit follow-ups (audit 2026-12-20, report in the git-excluded `Security.md`)
+
+Rows 1-9 of the audit are fixed. Still open:
+- [ ] Finding 25: inventory writes (incoming stock, adjustments, allocations) are not in the audit history; decide which events to record.
+- [ ] No cap on total stored document bytes per organization (horse documents are capped per horse only).
+- [ ] The invoiceable-orders list loads and prices the whole backlog on every request; page it.
+- [ ] The support confirmation email goes to an unverified address (anyone can make the sender domain mail a third party).
+- [ ] Rate-limit edge cases left out of the MFA fix: 22 (throttle check vs record atomicity for password guesses), 19 (global failure valve ignores known-source failures), 10 (anonymous spending of the per-address reset budget), and MFA challenges surviving a password change.
+- [ ] Verify each Cloudflare Tunnel hostname (pgadmin, n8n, Coolify panel) sits behind a Cloudflare Access policy.
+
 ## Launch checklist (one list; every gate needs evidence recorded here before the tier it belongs to opens)
 
 Revised 2026-10-14 with the owner. The detailed tasks stay in their sections. A gate is passed only with the evidence named, recorded with date and reviewer. Production stays NO-GO while a gate of the tier you are opening is open.
