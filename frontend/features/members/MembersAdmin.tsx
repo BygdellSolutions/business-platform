@@ -7,6 +7,7 @@ import { useOrgId } from "@/components/shell/org-context";
 import { ConfirmButton } from "@/components/ui/ConfirmButton";
 import { Notice } from "@/components/ui/Notice";
 import { failureMessage } from "@/features/members/messages";
+import { PasswordConfirm } from "@/features/members/PasswordConfirm";
 import { apiFetch } from "@/lib/api/client";
 import type { ApiResult } from "@/lib/api/errors";
 import type { Member, Role } from "@/lib/api/types";
@@ -34,6 +35,8 @@ export function MembersAdmin({ members, actorRole }: { members: Member[]; actorR
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const ownersListed = members.filter((member) => member.role === "owner").length;
+  // Making, changing or removing an owner asks for the password first (FastAPI requires it); everything else goes straight through.
+  const [asking, setAsking] = useState<{ member: Member; role: Role | null } | null>(null);
 
   async function run(member: Member, call: () => Promise<ApiResult<unknown>>, done: string) {
     if (busy !== null) return;
@@ -45,9 +48,18 @@ export function MembersAdmin({ members, actorRole }: { members: Member[]; actorR
     setBusy(null);
   }
 
-  const changeRole = (member: Member, role: Role) =>
-    run(member, () => apiFetch(orgId, `/members/${encodeURIComponent(member.id)}`, { method: "PATCH", body: { role } }), `${member.name} is now ${ROLE_LABELS[role].toLowerCase()}.`);
-  const remove = (member: Member) => run(member, () => apiFetch(orgId, `/members/${encodeURIComponent(member.id)}`, { method: "DELETE" }), `${member.name} was removed from the organization.`);
+  const changeRole = (member: Member, role: Role, password?: string) =>
+    run(member, () => apiFetch(orgId, `/members/${encodeURIComponent(member.id)}`, { method: "PATCH", body: { role, ...(password === undefined ? {} : { password }) } }), `${member.name} is now ${ROLE_LABELS[role].toLowerCase()}.`);
+  const remove = (member: Member, password?: string) =>
+    run(member, () => apiFetch(orgId, `/members/${encodeURIComponent(member.id)}`, { method: "DELETE", ...(password === undefined ? {} : { body: { password } }) }), `${member.name} was removed from the organization.`);
+  const needsPassword = (member: Member, role: Role | null) => member.role === "owner" || role === "owner";
+  const askOrRun = (member: Member, role: Role | null) => (needsPassword(member, role) ? setAsking({ member, role }) : role === null ? void remove(member) : void changeRole(member, role));
+  async function confirmed(password: string) {
+    if (asking === null) return;
+    const { member, role } = asking;
+    setAsking(null);
+    await (role === null ? remove(member, password) : changeRole(member, role, password));
+  }
 
   const sorted = useSortedRows(members, SORT_COLUMNS);
   return (
@@ -56,6 +68,18 @@ export function MembersAdmin({ members, actorRole }: { members: Member[]; actorR
         <Notice tone={message.tone} testId="members-message">
           {message.text}
         </Notice>
+      )}
+      {asking && (
+        <PasswordConfirm
+          question={
+            asking.role === null
+              ? `Confirm with your password to remove ${asking.member.name}, an owner.`
+              : `Confirm with your password to make ${asking.member.name} ${ROLE_LABELS[asking.role].toLowerCase()}${asking.member.role === "owner" ? " (they are an owner now)" : ""}.`
+          }
+          busy={busy !== null}
+          onConfirm={(password) => void confirmed(password)}
+          onCancel={() => setAsking(null)}
+        />
       )}
       <div className="overflow-x-auto">
         <table className="w-full max-w-3xl text-left text-sm" data-testid="members-table">
@@ -85,7 +109,7 @@ export function MembersAdmin({ members, actorRole }: { members: Member[]; actorR
                         aria-label={`Role of ${member.name}`}
                         value={member.role}
                         disabled={busy !== null}
-                        onChange={(event) => void changeRole(member, event.target.value as Role)}
+                        onChange={(event) => askOrRun(member, event.target.value as Role)}
                         className="rounded border border-zinc-400 px-2 py-1 dark:bg-zinc-900"
                         data-testid="member-role"
                       >
@@ -107,7 +131,7 @@ export function MembersAdmin({ members, actorRole }: { members: Member[]; actorR
                         confirmLabel="Remove member"
                         question={`Remove ${member.name} from this organization?`}
                         disabled={busy !== null}
-                        onConfirm={() => void remove(member)}
+                        onConfirm={() => askOrRun(member, null)}
                         testId="member-remove"
                       />
                     )}

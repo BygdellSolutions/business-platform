@@ -64,12 +64,21 @@ class Team:
         return self.db.scalar(select(func.count()).select_from(OrganizationUser).where(OrganizationUser.id == self.rows[label].id)) == 1
 
 
+def with_password(api, team, actor) -> dict:
+    """Granting or removing an owner needs recent authentication: in session mode the actor gets a password and confirms."""
+    user = team.users[actor]
+    if api.mode == "session" and team.db.get(UserCredential, user.id) is None:
+        make_credential(team.db, user)
+    return {"password": PASSWORD}
+
+
 def patch(api, team, actor, target, role, *, org=None):
-    return api.client.patch(f"/api/members/{team.rows[target].id}", json={"role": role}, headers=api.h(team.users[actor], org or team.org))
+    body = {"role": role, **with_password(api, team, actor)}
+    return api.client.patch(f"/api/members/{team.rows[target].id}", json=body, headers=api.h(team.users[actor], org or team.org))
 
 
 def delete(api, team, actor, target, *, org=None):
-    return api.client.delete(f"/api/members/{team.rows[target].id}", headers=api.h(team.users[actor], org or team.org))
+    return api.client.request("DELETE", f"/api/members/{team.rows[target].id}", json=with_password(api, team, actor), headers=api.h(team.users[actor], org or team.org))
 
 
 def leave(api, team, actor):
@@ -532,3 +541,32 @@ def test_the_repair_never_touches_another_organization(db_session):
     other, other_member = legacy(db_session)
     repair.repair_owner(db_session, organization_id=org.id, email=member.email)
     assert db_session.scalar(select(OrganizationUser.role).where(OrganizationUser.organization_id == other.id)) == "admin"
+
+
+def test_making_changing_or_removing_an_owner_needs_the_password_and_other_changes_do_not(db_session, session_client):
+    team = Team(db_session)
+    make_credential(db_session, team.users["owner"])
+    headers = {**make_session(db_session, team.users["owner"]).headers, "X-Organization-Id": str(team.org.id)}
+
+    def row(label):
+        return f"/api/members/{team.rows[label].id}"
+
+    # an ordinary change or removal asks for nothing
+    assert session_client.patch(row("viewer"), json={"role": "employee"}, headers=headers).status_code == 200
+    assert session_client.request("DELETE", row("viewer2"), headers=headers).status_code == 204
+
+    # each refusal is a recorded failure and the budget is small, so: three calls without a password, one with a wrong one
+    attempts = [
+        (lambda: session_client.patch(row("admin"), json={"role": "owner"}, headers=headers)),  # make an owner
+        (lambda: session_client.patch(row("owner2"), json={"role": "viewer"}, headers=headers)),  # unmake one
+        (lambda: session_client.request("DELETE", row("owner2"), headers=headers)),  # remove one
+        (lambda: session_client.patch(row("admin"), json={"role": "owner", "password": "not the password at all"}, headers=headers)),
+    ]
+    for call in attempts:
+        response = call()
+        assert response.status_code == 403 and code(response) == "reauthentication_failed"
+    assert team.role_of("admin") == "admin" and team.role_of("owner2") == "owner" and team.exists("owner2")
+
+    confirmed = {"password": PASSWORD}
+    assert session_client.patch(row("admin"), json={"role": "owner", **confirmed}, headers=headers).status_code == 200
+    assert session_client.request("DELETE", row("owner2"), json=confirmed, headers=headers).status_code == 204

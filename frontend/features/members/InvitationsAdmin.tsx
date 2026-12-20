@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 
+import { PasswordConfirm } from "@/features/members/PasswordConfirm";
 import { useOrgId } from "@/components/shell/org-context";
 import { Button } from "@/components/ui/Button";
 import { ConfirmButton } from "@/components/ui/ConfirmButton";
@@ -41,6 +42,7 @@ function failure(error: ApiError): string {
       if (error.message.includes("already accepted")) return "That invitation was already accepted. The list has been refreshed.";
       return "That conflicts with the current state. The list has been refreshed.";
     case "forbidden":
+      if (error.message.startsWith("Confirm with your password")) return error.message;
       return "You are not allowed to do that, or your role changed. The list has been refreshed.";
     case "not_found":
       return "That invitation no longer exists, or you no longer have access to it. The list has been refreshed.";
@@ -67,6 +69,8 @@ export function InvitationsAdmin({ invitations, actorRole }: { invitations: Invi
   const [shown, setShown] = useState<{ email: string; link: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const roles = invitableRoles(actorRole);
+  const [inviteRole, setInviteRole] = useState<string>("employee");
+  const [asking, setAsking] = useState<Invitation | null>(null); // regenerating an owner invitation asks for the password
 
   async function run(call: () => Promise<ApiResult<unknown>>, onSuccess: (data: unknown) => void) {
     if (busy) return;
@@ -88,7 +92,9 @@ export function InvitationsAdmin({ invitations, actorRole }: { invitations: Invi
     event.preventDefault();
     const element = event.currentTarget;
     const form = new FormData(element);
-    const body = { email: String(form.get("email") ?? "").trim(), role: String(form.get("role") ?? "") };
+    const role = String(form.get("role") ?? "");
+    // An owner invitation needs the password (FastAPI requires it); the field only exists while Owner is chosen.
+    const body = { email: String(form.get("email") ?? "").trim(), role, ...(role === "owner" ? { password: String(form.get("password") ?? "") } : {}) };
     await run(
       () => apiFetch<InvitationCreated>(orgId, "/invitations", { method: "POST", body }),
       (data) => {
@@ -98,7 +104,12 @@ export function InvitationsAdmin({ invitations, actorRole }: { invitations: Invi
     );
   }
 
-  const regenerate = (invitation: Invitation) => run(() => apiFetch<InvitationCreated>(orgId, `/invitations/${encodeURIComponent(invitation.id)}/regenerate`, { method: "POST" }), (data) => show(data as InvitationCreated));
+  const regenerate = (invitation: Invitation, password?: string) =>
+    run(
+      () => apiFetch<InvitationCreated>(orgId, `/invitations/${encodeURIComponent(invitation.id)}/regenerate`, { method: "POST", ...(password === undefined ? {} : { body: { password } }) }),
+      (data) => show(data as InvitationCreated),
+    );
+  const askOrRegenerate = (invitation: Invitation) => (invitation.role === "owner" ? setAsking(invitation) : void regenerate(invitation));
   const revoke = (invitation: Invitation) =>
     run(
       () => apiFetch(orgId, `/invitations/${encodeURIComponent(invitation.id)}`, { method: "DELETE" }),
@@ -149,6 +160,18 @@ export function InvitationsAdmin({ invitations, actorRole }: { invitations: Invi
         </Notice>
       )}
 
+      {asking && (
+        <PasswordConfirm
+          question={`Confirm with your password to regenerate the owner invitation for ${asking.email}.`}
+          busy={busy}
+          onConfirm={(password) => {
+            const invitation = asking;
+            setAsking(null);
+            void regenerate(invitation, password);
+          }}
+          onCancel={() => setAsking(null)}
+        />
+      )}
       <form onSubmit={(event) => void create(event)} className="flex flex-wrap items-end gap-3" data-testid="invite-form">
         <label className="flex flex-col gap-1 text-sm">
           Email
@@ -156,7 +179,7 @@ export function InvitationsAdmin({ invitations, actorRole }: { invitations: Invi
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Role
-          <select name="role" defaultValue="employee" className="rounded border border-zinc-400 px-2 py-1 dark:bg-zinc-900" data-testid="invite-role-select">
+          <select name="role" value={inviteRole} onChange={(event) => setInviteRole(event.target.value)} className="rounded border border-zinc-400 px-2 py-1 dark:bg-zinc-900" data-testid="invite-role-select">
             {roles.map((role) => (
               <option key={role} value={role}>
                 {ROLE_LABELS[role]}
@@ -164,6 +187,12 @@ export function InvitationsAdmin({ invitations, actorRole }: { invitations: Invi
             ))}
           </select>
         </label>
+        {inviteRole === "owner" && (
+          <label className="flex flex-col gap-1 text-sm">
+            Your password (needed to invite an owner)
+            <input name="password" type="password" autoComplete="current-password" className="rounded border border-zinc-400 px-2 py-1 dark:bg-zinc-900" data-testid="invite-password" />
+          </label>
+        )}
         <Button type="submit" disabled={busy} data-testid="invite-submit">
           Create invitation
         </Button>
@@ -202,7 +231,7 @@ export function InvitationsAdmin({ invitations, actorRole }: { invitations: Invi
                   <td className="flex flex-wrap gap-2 py-2">
                     {canManageInvitation(actorRole, invitation.role) && (
                       <>
-                        <Button type="button" disabled={busy} onClick={() => void regenerate(invitation)} data-testid="invitation-regenerate">
+                        <Button type="button" disabled={busy} onClick={() => askOrRegenerate(invitation)} data-testid="invitation-regenerate">
                           Regenerate
                         </Button>
                         <ConfirmButton

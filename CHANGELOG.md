@@ -16,6 +16,7 @@ All notable changes to `business-platform` will be documented in this file.
 - "Forgot password?" on the sign-in page: an emailed, single-use link (30 minutes) to choose a new password, with the same answer whether or not the address has an account, limits per address and per source, and a "your password was changed" notice. Needs a running job worker (`deploy/coolify/worker.yml`) to send anything.
 
 ### Security
+- Making, changing or removing an owner, inviting an owner and regenerating an owner invitation now ask for the signed-in person's password, like leaving, transferring ownership and deleting already did; a stolen session can no longer quietly create or remove owners. Other role changes, removals and invitations are unchanged. The members and invitations screens show the password prompt.
 - Optional `TRUST_CF_CONNECTING_IP`: behind a Cloudflare Tunnel the visitor's own address is used for login, setup, reset and support limits instead of one shared one.
 - A set-password link no longer signs in a person who has two-factor authentication: they set the password and then sign in with their code.
 

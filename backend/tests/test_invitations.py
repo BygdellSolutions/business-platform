@@ -16,7 +16,7 @@ from sqlalchemy import func, select, text
 from app.core import clock
 from app.core.tokens import hash_token
 from app.models import OrganizationInvitation, OrganizationUser, Role, SecurityEvent, User, UserCredential
-from tests.auth_support import events, make_session
+from tests.auth_support import PASSWORD, events, make_credential, make_session
 from tests.factories import add_member, make_org, make_user
 
 ROLES = [r.value for r in Role]
@@ -51,8 +51,20 @@ def email() -> str:
     return f"{uuid.uuid4().hex[:10]}@invitees.invalid"
 
 
+def confirmed(api, db, user) -> dict:
+    """Inviting an owner needs recent authentication: in session mode the actor gets a password and confirms with it."""
+    if api.mode == "session" and db.get(UserCredential, user.id) is None:
+        make_credential(db, user)
+    return {"password": PASSWORD}
+
+
 def invite(api, team, actor, to=None, role="employee", *, org=None):
-    return api.client.post(INVITE, json={"email": to or email(), "role": role}, headers=api.h(team.users[actor], org or team.org))
+    body = {"email": to or email(), "role": role, **confirmed(api, team.db, team.users[actor])}
+    return api.client.post(INVITE, json=body, headers=api.h(team.users[actor], org or team.org))
+
+
+def regenerate(api, db, user, org, invitation_id):
+    return api.client.post(f"{INVITE}/{invitation_id}/regenerate", json=confirmed(api, db, user), headers=api.h(user, org))
 
 
 def listing(api, team, actor):
@@ -120,7 +132,7 @@ def test_ordinary_roles_have_no_invitation_administration(api, db_session, actor
     assert invite(api, team, actor, role="viewer").status_code == 403
     assert listing(api, team, actor).status_code == 403
     assert api.client.delete(f"{INVITE}/{made['id']}", headers=api.h(team.users[actor], team.org)).status_code == 403
-    assert api.client.post(f"{INVITE}/{made['id']}/regenerate", headers=api.h(team.users[actor], team.org)).status_code == 403
+    assert regenerate(api, db_session, team.users[actor], team.org, made['id']).status_code == 403
     assert count(db_session, OrganizationInvitation, OrganizationInvitation.revoked_at.is_not(None)) == 0
 
 
@@ -170,20 +182,20 @@ def test_regeneration_issues_a_new_token_and_retires_the_old_one(api, db_session
     team = Team(db_session)
     first = invite(api, team, "owner", role="viewer").json()
 
-    second = api.client.post(f"{INVITE}/{first['id']}/regenerate", headers=api.h(team.users["owner"], team.org))
+    second = regenerate(api, db_session, team.users["owner"], team.org, first['id'])
 
     assert second.status_code == 201
     new = second.json()
     assert new["token"] != first["token"] and new["id"] != first["id"] and new["email"] == first["email"] and new["role"] == "viewer"
     assert preview(api, first["token"]).status_code == 404 and preview(api, new["token"]).status_code == 200
     assert [row["id"] for row in listing(api, team, "owner").json()] == [new["id"]]
-    assert api.client.post(f"{INVITE}/{first['id']}/regenerate", headers=api.h(team.users["owner"], team.org)).status_code == 409  # already replaced
+    assert regenerate(api, db_session, team.users["owner"], team.org, first['id']).status_code == 409  # already replaced
 
 
 def test_an_admin_cannot_regenerate_an_owner_or_admin_invitation(api, db_session):
     team = Team(db_session)
     made = invite(api, team, "owner", role="admin").json()
-    assert api.client.post(f"{INVITE}/{made['id']}/regenerate", headers=api.h(team.users["admin"], team.org)).status_code == 403
+    assert regenerate(api, db_session, team.users["admin"], team.org, made['id']).status_code == 403
     assert preview(api, made["token"]).status_code == 200  # untouched
 
 
@@ -267,7 +279,7 @@ def test_a_foreign_invitation_id_looks_like_a_random_one_and_nothing_there_chang
     answers = []
     for target in (foreign["id"], str(uuid.uuid4())):
         deleted = api.client.delete(f"{INVITE}/{target}", headers=api.h(a.users["owner"], a.org))
-        regenerated = api.client.post(f"{INVITE}/{target}/regenerate", headers=api.h(a.users["owner"], a.org))
+        regenerated = regenerate(api, db_session, a.users["owner"], a.org, target)
         answers.append((deleted.status_code, deleted.json(), regenerated.status_code, regenerated.json()))
     assert answers[0] == answers[1] == (404, {"detail": "Invitation not found"}, 404, {"detail": "Invitation not found"})
     assert preview(api, foreign["token"]).status_code == 200 and preview(api, mine["token"]).status_code == 200
@@ -432,6 +444,27 @@ def test_revoked_and_expired_invitations_cannot_be_accepted(api, db_session):
     assert accept(api, person, "A" * 43).status_code == 404 and role_in(db_session, team.org, person) is None
 
 
+def test_inviting_or_regenerating_an_owner_needs_the_password_and_other_roles_do_not(session_client, db_session):
+    team = Team(db_session)
+    owner = team.users["owner"]
+    make_credential(db_session, owner)
+    headers = {**make_session(db_session, owner).headers, "X-Organization-Id": str(team.org.id)}
+    body = {"email": email(), "role": "owner"}
+    for extra in ({}, {"password": "not the password at all"}):
+        refused = session_client.post(INVITE, json={**body, **extra}, headers=headers)
+        assert refused.status_code == 403 and code(refused) == "reauthentication_failed"
+    assert count(db_session, OrganizationInvitation, OrganizationInvitation.organization_id == team.org.id) == 0
+
+    assert session_client.post(INVITE, json={"email": email(), "role": "viewer"}, headers=headers).status_code == 201  # no password needed
+    made = session_client.post(INVITE, json={**body, "password": PASSWORD}, headers=headers)
+    assert made.status_code == 201
+
+    url = f"{INVITE}/{made.json()['id']}/regenerate"
+    refused = session_client.post(url, headers=headers)
+    assert refused.status_code == 403 and code(refused) == "reauthentication_failed"
+    assert session_client.post(url, json={"password": PASSWORD}, headers=headers).status_code == 201
+
+
 def test_accepting_needs_authentication(api, db_session):
     team = Team(db_session)
     token = invite(api, team, "owner", role="viewer").json()["token"]
@@ -451,7 +484,7 @@ def test_the_legacy_ownerless_organization_gets_no_special_path(api, db_session)
     org = make_org(db_session, "Legacy")
     admin = make_user(db_session)
     add_member(db_session, org, admin, Role.ADMIN)
-    team = SimpleNamespace(org=org, users={"admin": admin})
+    team = SimpleNamespace(org=org, users={"admin": admin}, db=db_session)
     assert invite(api, team, "admin", role="owner").status_code == 403  # an admin still cannot invite an owner; the operator repairs it
 
 

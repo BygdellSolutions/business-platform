@@ -23,6 +23,7 @@ class RoleChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     role: Role
+    password: str | None = Field(default=None, max_length=1024)  # needed when this makes or unmakes an owner
 
 
 class RecentAuthentication(BaseModel):
