@@ -163,8 +163,9 @@ def test_the_valve_stops_recording_failures_and_refuses_unknown_sources_but_not_
     # Valve open: an unknown source is refused cheaply; a source that has logged in before still gets through.
     assert fail(session_client, victim.email, "198.51.100.99").status_code == 429
     assert failures(db_session) == 5
-    assert fail(session_client, victim.email, "192.0.2.50").status_code == 401  # known source: verified, but the failure is NOT recorded
-    assert failures(db_session) == 5
+    # known source: verified, and its failure IS recorded, so its own per-source and per-pair caps keep counting while the valve is open
+    assert fail(session_client, victim.email, "192.0.2.50").status_code == 401
+    assert failures(db_session) == 6
     assert login(session_client, victim.email, PASSWORD, headers=src("192.0.2.50")).status_code == 200
 
 

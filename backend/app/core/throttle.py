@@ -55,7 +55,9 @@ def check_login(db: Session, now: datetime, source: str, ident_hash: str) -> Log
     identifier_hot = count(db, "login_failure", since, settings.throttle_identifier_max_failures, ident_hash=ident_hash) >= settings.throttle_identifier_max_failures
     if (valve_open or identifier_hot) and not _known_source(db, now, source, ident_hash):
         raise Throttled(window)
-    return LoginDecision(record_failures=not valve_open)
+    # While the valve is open nobody new is recorded (the table must not keep growing), but a KNOWN source is: its failures are
+    # bounded by the per-source and per-pair caps, which count recorded rows and would otherwise never fill for it.
+    return LoginDecision(record_failures=not valve_open or _known_source(db, now, source, ident_hash))
 
 
 def check_source_failures(db: Session, now: datetime, event_type: str, limit: int, source: str) -> None:

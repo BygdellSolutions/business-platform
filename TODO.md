@@ -35,7 +35,7 @@ Test each slice as it is built. Run the final 1,000-user acceptance tests after 
 ## Security audit follow-ups (audit 2026-12-20, report in the git-excluded `Security.md`)
 
 Rows 1-9 of the audit are fixed. Still open:
-- [ ] Rate-limit edge cases left out of the MFA fix: 22 (throttle check vs record atomicity for password guesses), 19 (global failure valve ignores known-source failures), 10 (anonymous spending of the per-address reset budget), and MFA challenges surviving a password change.
+- [ ] Login attempts in parallel for one account from one source are each counted against a stale failure total (finding 22): accepted, bounded by the hashing admission limit; a per-account lock would turn a person signing in on two devices at once into a 429.
 - [ ] Verify each Cloudflare Tunnel hostname (pgadmin, n8n, Coolify panel) sits behind a Cloudflare Access policy.
 
 ## Launch checklist (one list; every gate needs evidence recorded here before the tier it belongs to opens)
