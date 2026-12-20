@@ -38,10 +38,11 @@ def code_for(db, user, moment) -> str:
     return mfa.hotp(mfa.derive_secret(row.seed), mfa.step_of(moment[0]))
 
 
-def enrol(db, user, moment) -> list[str]:
-    """Turn the second factor on for `user` through the service; returns the recovery codes."""
+def enrol(db, user, moment, keep_session_id=None) -> list[str]:
+    """Turn the second factor on for `user` through the service; returns the recovery codes. Enrolling ends the person's other
+    sessions, so a test that keeps using a session passes its id."""
     mfa_service.begin_enrollment(db, user, moment[0])
-    codes = mfa_service.confirm_enrollment(db, user, code_for(db, user, moment), moment[0], "10.0.0.1")
+    codes = mfa_service.confirm_enrollment(db, user, code_for(db, user, moment), moment[0], "10.0.0.1", keep_session_id=keep_session_id)
     tick(moment)  # the confirming code is spent: the next sign-in needs a newer step
     return codes
 
@@ -289,7 +290,7 @@ def test_with_the_policy_on_an_owner_or_admin_without_a_second_factor_reaches_no
     assert session_client.get(BASE, headers=handles["owner"].read_headers).status_code == 200
     assert session_client.get("/api/me/user", headers=handles["employee"].read_headers).json()["mfa_required"] is False  # not for an employee
 
-    enrol(db_session, owner, now)
+    enrol(db_session, owner, now, handles["owner"].session.id)  # the session the owner enrolled in stays
     assert session_client.get(CUSTOMERS, headers=headers("owner")).status_code == 200  # enrolling lifts it at once
     assert session_client.get("/api/me/user", headers=handles["owner"].read_headers).json()["mfa_enabled"] is True
 
@@ -326,3 +327,57 @@ def test_the_operator_can_reset_a_person_who_lost_everything(session_client, db_
     assert session_client.get("/api/me/organizations", headers=handle.read_headers).status_code == 401  # their sessions ended
     assert len(events(db_session, "mfa_reset_by_operator")) == 1
     assert first_step(session_client, user.email).json()["token"]  # password only, until they enrol again
+
+
+def test_turning_the_second_factor_on_or_off_ends_every_other_session_but_keeps_the_one_used(session_client, db_session, now):
+    user = login_user(db_session)
+    stolen, mine = make_session(db_session, user), make_session(db_session, user)
+    mfa_service.begin_enrollment(db_session, user, now[0])
+
+    done = session_client.post(f"{BASE}/confirm", json={"code": code_for(db_session, user, now)}, headers=mine.headers)
+    assert done.status_code == 200
+    db_session.expire_all()
+    assert [s.id for s in active_sessions(db_session, user)] == [mine.session.id]  # the password-only session did not become an MFA one
+    assert session_client.get("/api/me/user", headers=stolen.read_headers).status_code == 401
+
+    tick(now)
+    other = make_session(db_session, user)
+    assert session_client.post(f"{BASE}/disable", json={"code": code_for(db_session, user, now)}, headers=mine.headers).status_code == 204
+    db_session.expire_all()
+    assert [s.id for s in active_sessions(db_session, user)] == [mine.session.id] and other.session.id != mine.session.id
+
+
+def test_wrong_codes_lock_only_the_source_that_sent_them_and_a_source_that_signed_in_before_is_never_locked_out(db_session, now):
+    from app.core import security_events
+    from app.core.throttle import Throttled
+
+    user = login_user(db_session)
+    enrol(db_session, user, now)
+    tick(now)
+    attacker, known, stranger = "203.0.113.9", "198.51.100.7", "198.51.100.8"
+    security_events.record(db_session, "login_success", now[0], actor_user_id=user.id, source=known, ident_hash=security_events.identifier_hash(security_events.normalize_email(user.email)))
+
+    for _ in range(settings.mfa_max_failures):
+        with pytest.raises(mfa_service.InvalidCode):
+            mfa_service.prove(db_session, user, "000000", now[0], attacker)
+    with pytest.raises(Throttled):
+        mfa_service.prove(db_session, user, code_for(db_session, user, now), now[0], attacker)  # the attacker's own source stays locked
+    with pytest.raises(Throttled):
+        mfa_service.prove(db_session, user, code_for(db_session, user, now), now[0], stranger)  # a source never seen as this person waits too
+    assert mfa_service.prove(db_session, user, code_for(db_session, user, now), now[0], known) == "totp"  # the owner's own source gets in
+
+
+def test_a_wrong_code_counts_against_its_challenge_in_the_same_commit_as_the_failure(db_session, now):
+    from sqlalchemy import select
+
+    from app.models.auth import MfaChallenge
+
+    user = login_user(db_session)
+    enrol(db_session, user, now)
+    tick(now)
+    token, _ = mfa_service.create_challenge(db_session, user, now[0], "10.0.0.1")
+    db_session.commit()
+    with pytest.raises(mfa_service.InvalidCode):
+        mfa_service.complete_challenge(db_session, token, "000000", now[0], "10.0.0.1")
+    challenge = db_session.scalar(select(MfaChallenge).where(MfaChallenge.user_id == user.id).execution_options(populate_existing=True))
+    assert challenge.attempts == 1

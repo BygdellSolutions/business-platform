@@ -78,8 +78,10 @@ def _new_recovery_codes(db: Session, user_id, now: datetime) -> list[str]:
     return codes
 
 
-def _fail(db: Session, user_id, now: datetime, source: str | None) -> InvalidCode:
+def _fail(db: Session, user_id, now: datetime, source: str | None, challenge: MfaChallenge | None = None) -> InvalidCode:
     security_events.record(db, "mfa_failure", now, actor_user_id=user_id, source=source)
+    if challenge is not None:
+        challenge.attempts += 1  # in the same commit as the failure: the next request waiting on this challenge sees it
     db.commit()
     return InvalidCode()
 
@@ -109,24 +111,28 @@ def _check_recovery(db: Session, user_id, code: str, now: datetime, source: str 
     return True
 
 
-def prove(db: Session, user: User, code: str, now: datetime, source: str | None) -> str:
+def prove(db: Session, user: User, code: str, now: datetime, source: str | None, challenge: MfaChallenge | None = None) -> str:
     """Check a TOTP code or a recovery code for `user`. Returns "totp" or "recovery"; raises InvalidCode (recorded and committed) or
-    throttle.Throttled. The caller commits on success."""
-    throttle.check_actor_failures(db, now, "mfa_failure", settings.mfa_max_failures, user.id)
+    throttle.Throttled. The caller commits on success.
+    The row lock comes BEFORE the failure count: requests for one person queue here, each sees the failures committed by the one
+    before, so parallel guesses cannot all pass the count together."""
     row = _row(db, user.id, lock=True)
+    throttle.check_mfa_failures(db, now, settings.mfa_max_failures, user, source)
     if row is None or row.enabled_at is None:
         raise NotEnabled()
     if _check_totp(db, row, code, now):
         return "totp"
     if _check_recovery(db, user.id, code, now, source):
         return "recovery"
-    raise _fail(db, user.id, now, source)
+    raise _fail(db, user.id, now, source, challenge)
 
 
-def confirm_enrollment(db: Session, user: User, code: str, now: datetime, source: str | None) -> list[str]:
-    """The person typed a code from the app: the second factor is now in force. Returns the recovery codes, shown ONCE."""
-    throttle.check_actor_failures(db, now, "mfa_failure", settings.mfa_max_failures, user.id)
+def confirm_enrollment(db: Session, user: User, code: str, now: datetime, source: str | None, *, keep_session_id=None) -> list[str]:
+    """The person typed a code from the app: the second factor is now in force. Returns the recovery codes, shown ONCE.
+    Every OTHER session of the person ends (`keep_session_id` is the one they enrolled in): a session started with the password
+    alone must not become a second-factor session just because the factor was switched on afterwards."""
     row = _row(db, user.id, lock=True)
+    throttle.check_mfa_failures(db, now, settings.mfa_max_failures, user, source)
     if row is None:
         raise NotEnabled()
     if row.enabled_at is not None:
@@ -135,6 +141,7 @@ def confirm_enrollment(db: Session, user: User, code: str, now: datetime, source
         raise _fail(db, user.id, now, source)
     row.enabled_at = now
     codes = _new_recovery_codes(db, user.id, now)
+    sessions.revoke_all_for_user(db, user.id, "password_changed", now, except_session_id=keep_session_id)  # the sign-in credentials changed; the mfa_enabled event beside it names the cause (a new reason would need a migration)
     security_events.record(db, "mfa_enabled", now, actor_user_id=user.id, source=source)
     db.commit()
     return codes
@@ -147,8 +154,9 @@ def regenerate_recovery_codes(db: Session, user: User, code: str, now: datetime,
     return codes
 
 
-def disable(db: Session, user: User, code: str, now: datetime, source: str | None) -> None:
+def disable(db: Session, user: User, code: str, now: datetime, source: str | None, *, keep_session_id=None) -> None:
     prove(db, user, code, now, source)
+    sessions.revoke_all_for_user(db, user.id, "password_changed", now, except_session_id=keep_session_id)  # same reason as enabling; see mfa_enabled
     db.execute(delete(UserRecoveryCode).where(UserRecoveryCode.user_id == user.id))
     db.execute(delete(UserMfa).where(UserMfa.user_id == user.id))
     security_events.record(db, "mfa_disabled", now, actor_user_id=user.id, source=source)
@@ -187,12 +195,7 @@ def complete_challenge(db: Session, token: str, code: str, now: datetime, source
     user = db.get(User, challenge.user_id)
     if user is None or not user.is_active:
         raise ChallengeInvalid()
-    try:
-        prove(db, user, code, now, source)
-    except InvalidCode:
-        challenge.attempts += 1  # prove() committed the failure event; this attempt is its own small write
-        db.commit()
-        raise
+    prove(db, user, code, now, source, challenge)  # a wrong code counts against the challenge in the same commit as the failure
     challenge.used_at = now
     return user
 

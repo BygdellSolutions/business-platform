@@ -65,6 +65,20 @@ def check_source_failures(db: Session, now: datetime, event_type: str, limit: in
         raise Throttled(settings.throttle_window_seconds)
 
 
+def check_mfa_failures(db: Session, now: datetime, limit: int, user, source: str | None) -> None:
+    """The budget for wrong second-factor codes. Per (person, source) always; across all sources only for a source that has
+    NOT already signed in as this person (`login_success` is recorded only after the second step, so a thief who knows just the
+    password never becomes a known source). Without this exemption anyone holding the password could keep the owner locked out."""
+    since = now - timedelta(seconds=settings.throttle_window_seconds)
+    count = security_events.count_recent
+    if source is not None and count(db, "mfa_failure", since, limit, actor_user_id=user.id, source=source) >= limit:
+        raise Throttled(settings.throttle_window_seconds)
+    if count(db, "mfa_failure", since, limit, actor_user_id=user.id) >= limit:
+        ident_hash = security_events.identifier_hash(security_events.normalize_email(user.email))
+        if source is None or not _known_source(db, now, source, ident_hash):
+            raise Throttled(settings.throttle_window_seconds)
+
+
 def check_actor_failures(db: Session, now: datetime, event_type: str, limit: int, actor_user_id) -> None:
     since = now - timedelta(seconds=settings.throttle_window_seconds)
     if security_events.count_recent(db, event_type, since, limit, actor_user_id=actor_user_id) >= limit:
