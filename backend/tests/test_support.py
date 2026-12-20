@@ -166,20 +166,29 @@ def test_with_no_provider_the_ticket_is_kept_and_says_so(client: TestClient, db_
     assert (ticket.email_status, ticket.email_error, ticket.confirmation_status) == ("not_configured", "not_configured", None)
 
 
-def test_the_message_goes_to_support_and_a_confirmation_to_the_sender(client: TestClient, db_session: Session, monkeypatch):
+def test_the_message_goes_to_support_and_a_confirmation_to_the_signed_in_sender(client: TestClient, db_session: Session, monkeypatch):
     provider = FakeProvider(monkeypatch)
-    reference = send(client).json()["reference"]
+    user = make_user(db_session, name="Anna Andersson")
+    reference = send(client, headers={"X-Dev-User-Email": user.email}).json()["reference"]
 
     (url_1, headers_1, to_support), (url_2, _, confirmation) = provider.sent
     assert url_1 == url_2 == "https://api.cloudflare.com/client/v4/accounts/acct123/email/sending/send"
     assert headers_1["Authorization"] == "Bearer secret-token-value" and headers_1["Content-type"] == "application/json"
-    assert to_support["to"] == ["support@bygdell.solutions"] and to_support["reply_to"] == "anna@example.test"
+    assert to_support["to"] == ["support@bygdell.solutions"] and to_support["reply_to"] == user.email  # a signed-in sender is answered at the account address
     assert to_support["from"] == confirmation["from"] == "support@bygdell.solutions"
     assert f"[{reference}]" in to_support["subject"] and MESSAGE in to_support["text"]
-    assert confirmation["to"] == ["anna@example.test"] and reference in confirmation["subject"] and reference in confirmation["text"]
+    assert confirmation["to"] == [user.email] and reference in confirmation["subject"]  # the account's address, not the typed one and reference in confirmation["text"]
     assert MESSAGE not in confirmation["text"] and "Anna" not in confirmation["text"]  # nothing the sender wrote is echoed to anyone
     [ticket] = tickets(db_session)
     assert (ticket.email_status, ticket.email_error, ticket.confirmation_status) == ("sent", None, "sent")
+
+
+def test_an_anonymous_sender_gets_no_confirmation_email(client: TestClient, db_session: Session, monkeypatch):
+    provider = FakeProvider(monkeypatch)
+    assert send(client).status_code == 201  # nobody signed in: the typed address is not verified
+    assert len(provider.sent) == 1 and provider.sent[0][2]["to"] == ["support@bygdell.solutions"]  # only the message to support
+    [ticket] = tickets(db_session)
+    assert (ticket.email_status, ticket.confirmation_status) == ("sent", None)
 
 
 def test_a_queued_answer_counts_as_accepted(client: TestClient, db_session: Session, monkeypatch):
@@ -283,7 +292,7 @@ def test_the_operator_can_list_read_resend_and_close_a_ticket(client: TestClient
 
     provider = FakeProvider(monkeypatch)  # email is set up later
     assert admin.support_resend(db_session, reference=reference.lower()) == "email to support: sent"  # a typed-in number may be lower case
-    assert len(provider.sent) == 2
+    assert len(provider.sent) == 1  # the message to support; an anonymous sender gets no confirmation
 
     admin.support_close(db_session, reference=reference)
     assert admin.support_tickets_report(db_session) == []
