@@ -432,6 +432,34 @@ def test_revoked_and_expired_invitations_cannot_be_accepted(api, db_session):
     assert accept(api, person, "A" * 43).status_code == 404 and role_in(db_session, team.org, person) is None
 
 
+def test_an_invitation_stops_working_when_its_issuer_is_removed_or_demoted(api, db_session):
+    team = Team(db_session)
+    owner_headers = api.h(team.users["owner"], team.org)
+    removed, demoted, kept = (invite(api, team, who, email(), "viewer").json() for who in ("admin", "admin2", "owner2"))
+    assert api.client.delete(f"/api/members/{team.rows['admin'].id}", headers=owner_headers).status_code == 204
+    assert api.client.patch(f"/api/members/{team.rows['admin2'].id}", json={"role": "employee"}, headers=owner_headers).status_code == 200
+
+    for pending in (removed, demoted):
+        person = make_user(db_session)
+        db_session.execute(text("update organization_invitations set email = :e where id = :i"), {"e": person.email, "i": pending["id"]})
+        db_session.expire_all()
+        assert accept(api, person, pending["token"]).status_code == 404 and role_in(db_session, team.org, person) is None
+
+    person = make_user(db_session)  # an invitation whose issuer is still an owner keeps working
+    db_session.execute(text("update organization_invitations set email = :e where id = :i"), {"e": person.email, "i": kept["id"]})
+    db_session.expire_all()
+    assert accept(api, person, kept["token"]).status_code == 200 and role_in(db_session, team.org, person) == "viewer"
+
+
+def test_an_admin_invitation_dies_when_the_issuer_can_no_longer_grant_that_role(api, db_session):
+    team = Team(db_session)
+    person = make_user(db_session)
+    token = invite(api, team, "admin", person.email, "accountant").json()["token"]
+    db_session.execute(text("update organization_users set role = 'viewer' where id = :i"), {"i": team.rows["admin"].id})
+    db_session.expire_all()
+    assert accept(api, person, token).status_code == 404 and role_in(db_session, team.org, person) is None
+
+
 def test_accepting_needs_authentication(api, db_session):
     team = Team(db_session)
     token = invite(api, team, "owner", role="viewer").json()["token"]
