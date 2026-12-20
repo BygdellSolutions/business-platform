@@ -13,7 +13,7 @@ from app.core.security_events import client_source
 from app.core.tenant import TenantContext, get_tenant_context
 from app.core.throttle import Throttled
 from app.models import OrganizationUser, Role, User
-from app.schemas.members import Colleague, LeaveRequest, MemberRead, RoleChange
+from app.schemas.members import Colleague, LeaveRequest, MemberRead, RecentAuthentication, RoleChange
 
 # Tenant-scoped: the organization is the active one (X-Organization-Id, resolved against the caller's memberships, a
 # non-member gets the usual 404). Reading needs an owner or admin. The MUTATIONS take the tenant context only to
@@ -43,6 +43,15 @@ def require_recent_authentication(db: Session, ctx: TenantContext, password: str
         )
     except AuthBusy:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail={"code": "busy", "message": "Busy. Try again in a moment."})
+
+
+def _target_is_owner(db: Session, ctx: TenantContext, membership_id: uuid.UUID) -> bool:
+    """Whether the membership is an owner's, read inside the active organization only. Used to ask for the password
+    before the locked change; the change itself still decides authority from fresh locked rows.
+    shortcut: an unlocked read, so a role flipped to owner between this read and the lock skips the prompt once; it is
+    still authorized by the locked rows, and fixing it needs the password check inside the lock."""
+    role = db.scalar(select(OrganizationUser.role).where(OrganizationUser.id == membership_id, OrganizationUser.organization_id == ctx.organization_id))
+    return role == Role.OWNER.value
 
 
 def run_membership_change(call):
@@ -100,6 +109,10 @@ def leave_organization(
 def change_member_role(
     membership_id: uuid.UUID, payload: RoleChange, request: Request, ctx: TenantContext = Depends(get_tenant_context), db: Session = Depends(get_db)
 ) -> MemberRead:
+    # Making an owner, or changing one, hands over or removes the most powerful authority: it needs the password,
+    # like leaving, transferring ownership and deleting do.
+    if payload.role == Role.OWNER or _target_is_owner(db, ctx, membership_id):
+        require_recent_authentication(db, ctx, payload.password, request)
     member = run_membership_change(
         lambda: memberships.change_role(
             db,
@@ -115,7 +128,15 @@ def change_member_role(
 
 
 @router.delete("/{membership_id}", status_code=status.HTTP_204_NO_CONTENT)
-def remove_member(membership_id: uuid.UUID, request: Request, ctx: TenantContext = Depends(get_tenant_context), db: Session = Depends(get_db)) -> Response:
+def remove_member(
+    membership_id: uuid.UUID,
+    request: Request,
+    payload: RecentAuthentication | None = None,
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> Response:
+    if _target_is_owner(db, ctx, membership_id):  # removing an owner needs the password; removing anyone else does not
+        require_recent_authentication(db, ctx, payload.password if payload else None, request)
     run_membership_change(
         lambda: memberships.remove_member(
             db, organization_id=ctx.organization_id, actor_user_id=ctx.user.id, membership_id=membership_id, now=clock.utcnow(), source=client_source(request)

@@ -18,6 +18,7 @@ All notable changes to `business-platform` will be documented in this file.
 
 ### Security
 - A pending invitation stops working when the person who issued it is removed or demoted (or, for an admin, can no longer grant that role): acceptance re-checks the issuer's current authority instead of trusting the invitation alone.
+- Making, changing or removing an owner, inviting an owner and regenerating an owner invitation now ask for the signed-in person's password, like leaving, transferring ownership and deleting already did; a stolen session can no longer quietly create or remove owners. Other role changes, removals and invitations are unchanged. The members and invitations screens show the password prompt.
 - Optional `TRUST_CF_CONNECTING_IP`: behind a Cloudflare Tunnel the visitor's own address is used for login, setup, reset and support limits instead of one shared one.
 - A set-password link no longer signs in a person who has two-factor authentication: they set the password and then sign in with their code.
 - The logo upload decodes only PNG and JPEG (Pillow `formats=`) and Pillow is raised to 13.0.0: a crafted image could otherwise stall the shared API process or exhaust its memory for every organization.

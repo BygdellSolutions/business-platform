@@ -11,6 +11,7 @@ export function failureMessage(error: ApiError): string {
       if (error.code === "last_owner") return "An organization must keep at least one owner. Make someone else an owner first.";
       return "That conflicts with the current state of the organization. The list has been refreshed.";
     case "forbidden":
+      if (error.message.startsWith("Confirm with your password")) return error.message;
       return "You are not allowed to do that, or the roles involved have changed. The list has been refreshed.";
     case "not_found":
       return "That member no longer exists, or you no longer have access to them. The list has been refreshed.";

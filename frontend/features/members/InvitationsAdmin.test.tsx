@@ -122,6 +122,38 @@ describe("the link is shown once", () => {
   });
 });
 
+describe("inviting or regenerating an owner", () => {
+  it("asks for the password only while Owner is chosen, and sends it only then", async () => {
+    fetchMock.mockImplementation(() => reply(201, { ...invitation("boss@x.test", "owner"), token: TOKEN }));
+    mount("owner", []);
+
+    expect(screen.queryByTestId("invite-password")).toBeNull(); // not for the default role
+    await userEvent.type(screen.getByLabelText("Email"), "boss@x.test");
+    await userEvent.selectOptions(screen.getByTestId("invite-role-select"), "owner");
+    await userEvent.type(screen.getByTestId("invite-password"), "hunter2 hunter2");
+    await userEvent.click(screen.getByTestId("invite-submit"));
+
+    await screen.findByTestId("invitation-link");
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({ email: "boss@x.test", role: "owner", password: "hunter2 hunter2" });
+  });
+
+  it("regenerating an owner invitation asks first; other roles regenerate straight away", async () => {
+    fetchMock.mockImplementation(() => reply(201, { ...invitation("x@x.test", "owner"), token: TOKEN }));
+    mount("owner", [invitation("boss@x.test", "owner")]);
+
+    await userEvent.click(within(row("boss@x.test")).getByTestId("invitation-regenerate"));
+    expect(fetchMock).not.toHaveBeenCalled(); // asked, nothing sent yet
+    await userEvent.type(screen.getByLabelText("Your password"), "hunter2 hunter2");
+    await userEvent.click(screen.getByTestId("password-confirm-submit"));
+
+    await screen.findByTestId("invitation-link");
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect([url, init.method]).toEqual([`/api/o/${ORG}/invitations/id-boss/regenerate`, "POST"]);
+    expect(JSON.parse(String(init.body))).toEqual({ password: "hunter2 hunter2" });
+  });
+});
+
 describe("refusals", () => {
   it.each([
     [409, { detail: { code: "already_member", message: "That person already belongs to this organization." } }, /already belongs/],

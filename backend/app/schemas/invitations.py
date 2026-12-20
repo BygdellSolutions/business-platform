@@ -18,6 +18,7 @@ class InvitationCreate(BaseModel):
 
     email: str = Field(max_length=320)
     role: Role
+    password: str | None = Field(default=None, max_length=1024)  # needed to invite an owner (recent authentication)
 
     @field_validator("email")
     @classmethod
