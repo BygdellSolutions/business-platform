@@ -36,6 +36,8 @@ Test each slice as it is built. Run the final 1,000-user acceptance tests after 
 
 Rows 1-9 of the audit are fixed. Still open:
 - [ ] Login attempts in parallel for one account from one source are each counted against a stale failure total (finding 22): accepted, bounded by the hashing admission limit; a per-account lock would turn a person signing in on two devices at once into a 429.
+- [ ] A pending MFA challenge survives a password change or reset (it is only 5 minutes long and needs the password to have been right, but it should be purged with the other sessions and tokens).
+- [ ] A login can race with `confirm_enrollment` (they take different locks); the worst case is one extra session that the enrolment meant to end.
 - [ ] Verify each Cloudflare Tunnel hostname (pgadmin, n8n, Coolify panel) sits behind a Cloudflare Access policy.
 
 ## Launch checklist (one list; every gate needs evidence recorded here before the tier it belongs to opens)
