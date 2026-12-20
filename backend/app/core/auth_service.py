@@ -242,10 +242,21 @@ def request_password_reset(db: Session, *, address: str, source: str) -> None:
     carrying a user id (a random one when there is no account), which sends nothing for an id it does not know."""
     address = address.strip().lower()
     rate_limit.enforce("reset", f"s:{source}", settings.password_reset_per_source_per_hour, window=3600.0)
-    if rate_limit.allow("reset_email", address, settings.password_reset_per_email_per_hour, window=3600.0):
-        user_id = db.scalar(select(User.id).where(User.email == address)) or uuid.uuid4()
-        jobs.enqueue(db, "auth.send_password_reset", queue="email", args={"user_id": str(user_id)})
+    allowed = rate_limit.allow("reset_email", address, settings.password_reset_per_email_per_hour, window=3600.0)
+    account_id = db.scalar(select(User.id).where(User.email == address))
+    if not allowed and account_id is not None and not _has_live_reset_link(db, account_id):
+        # Anyone who types this address spends its budget, so the owner could be left with no usable link until the hour ends. While
+        # none of the links already sent still works, one more is allowed (at most as many again as the budget, so twice in all: the inbox stays bounded).
+        allowed = rate_limit.allow("reset_email_retry", address, settings.password_reset_per_email_per_hour, window=3600.0)
+    if allowed:
+        jobs.enqueue(db, "auth.send_password_reset", queue="email", args={"user_id": str(account_id or uuid.uuid4())})
         db.commit()
+
+
+def _has_live_reset_link(db: Session, user_id: uuid.UUID) -> bool:
+    return db.scalar(
+        select(UserSetupToken.id).where(UserSetupToken.user_id == user_id, UserSetupToken.purpose == "reset_password", UserSetupToken.used_at.is_(None), UserSetupToken.expires_at > clock.utcnow()).limit(1)
+    ) is not None
 
 
 def _deliver(message: email.EmailMessage) -> None:

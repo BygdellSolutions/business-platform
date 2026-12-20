@@ -176,12 +176,31 @@ def test_the_notice_names_no_secret(db_session, outbox):
 
 
 def test_requests_for_one_address_stop_queuing_without_saying_so(session_client, db_session):
-    login_user(db_session, email="ada@example.test")
+    ada = login_user(db_session, email="ada@example.test")
+    auth_service.issue_setup_token(db_session, ada, clock.utcnow(), purpose="reset_password")  # a link that still works: the budget holds
+    db_session.commit()
 
     answers = [ask(session_client, "ada@example.test").status_code for _ in range(settings.password_reset_per_email_per_hour + 2)]
 
     assert set(answers) == {202}
     assert len(queued(db_session, "auth.send_password_reset")) == settings.password_reset_per_email_per_hour
+
+
+def test_a_person_with_no_working_link_can_still_get_one_when_strangers_spent_the_budget(session_client, db_session):
+    ada = login_user(db_session, email="ada@example.test")
+    budget = settings.password_reset_per_email_per_hour
+    for _ in range(budget):  # strangers typing her address use up the hourly budget
+        assert ask(session_client, "ada@example.test").status_code == 202
+    assert len(queued(db_session, "auth.send_password_reset")) == budget
+
+    # none of the links sent has worked or is live yet (they expired): her own request is not dropped
+    assert ask(session_client, "ada@example.test").status_code == 202
+    assert len(queued(db_session, "auth.send_password_reset")) == budget + 1
+    # but it is bounded: twice the budget in all
+    for _ in range(budget * 2):
+        ask(session_client, "ada@example.test")
+    assert len(queued(db_session, "auth.send_password_reset")) == budget * 2
+    assert ada is not None
 
 
 def test_one_source_asking_for_many_addresses_is_refused(session_client, db_session):

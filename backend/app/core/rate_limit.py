@@ -57,7 +57,7 @@ class SlidingWindow:
             self._hits.clear()
 
 
-_windows = {"user": SlidingWindow(), "org": SlidingWindow(), "heavy": SlidingWindow(), "export": SlidingWindow(), "support": SlidingWindow(), "reset": SlidingWindow(), "reset_email": SlidingWindow()}
+_windows = {"user": SlidingWindow(), "org": SlidingWindow(), "heavy": SlidingWindow(), "export": SlidingWindow(), "support": SlidingWindow(), "reset": SlidingWindow(), "reset_email": SlidingWindow(), "reset_email_retry": SlidingWindow()}
 
 
 def enforce(bucket: str, key: str, limit: int, window: float = WINDOW_SECONDS) -> None:

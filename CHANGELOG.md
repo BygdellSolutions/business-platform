@@ -17,6 +17,8 @@ All notable changes to `business-platform` will be documented in this file.
 - "Forgot password?" on the sign-in page: an emailed, single-use link (30 minutes) to choose a new password, with the same answer whether or not the address has an account, limits per address and per source, and a "your password was changed" notice. Needs a running job worker (`deploy/coolify/worker.yml`) to send anything.
 
 ### Security
+- While the login failure valve is open, a source that has signed in as that person before still has its failures recorded, so its per-source and per-pair caps keep counting instead of never filling.
+- A person whose reset links have all expired can still get a new one when strangers typing their address have used up the hourly reset budget (one more per request, twice the budget in all).
 - The support form's confirmation email now goes only to signed-in senders, at their account's own address: the address typed into the form is not verified, so mailing it let anyone make the sender domain write to a stranger. An anonymous sender still sees the ticket number on the page.
 - The invoiceable-orders list now prices orders a chunk at a time and stops when the page is full, so a long backlog no longer costs every order on every request; later pages read further down the same order.
 - Stock on its way (ordering, changing, receiving and cancelling a delivery) is now recorded in the item's change history, with who did it; stock that is on hand already had its own ledger.
