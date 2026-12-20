@@ -120,6 +120,43 @@ describe("MembersAdmin", () => {
     expect(await screen.findByTestId("members-message")).toHaveTextContent("Vera was removed");
   });
 
+  it("making someone an owner asks for the password first and sends it with the change", async () => {
+    fetchMock.mockImplementation(() => reply(200, {}));
+    mount("Olivia", "owner");
+
+    await userEvent.selectOptions(within(row("Erik")).getByTestId("member-role"), "owner");
+    expect(fetchMock).not.toHaveBeenCalled(); // asked, nothing sent yet
+    await userEvent.type(screen.getByLabelText("Your password"), "hunter2 hunter2");
+    await userEvent.click(screen.getByTestId("password-confirm-submit"));
+
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`/api/o/${ORG}/members/id-Erik`);
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(String(init.body))).toEqual({ role: "owner", password: "hunter2 hunter2" });
+  });
+
+  it("changing or removing an owner asks for the password, and cancelling sends nothing", async () => {
+    fetchMock.mockImplementation(() => reply(204));
+    mount("Olivia", "owner");
+
+    await userEvent.selectOptions(within(row("Oskar")).getByTestId("member-role"), "viewer");
+    await userEvent.click(screen.getByTestId("password-confirm-cancel"));
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await userEvent.click(within(row("Oskar")).getByTestId("member-remove"));
+    await userEvent.click(screen.getByRole("button", { name: "Remove member" }));
+    expect(fetchMock).not.toHaveBeenCalled(); // an owner: the password comes first
+    await userEvent.type(screen.getByLabelText("Your password"), "hunter2 hunter2");
+    await userEvent.click(screen.getByTestId("password-confirm-submit"));
+
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`/api/o/${ORG}/members/id-Oskar`);
+    expect(init.method).toBe("DELETE");
+    expect(JSON.parse(String(init.body))).toEqual({ password: "hunter2 hunter2" });
+  });
+
   it.each([
     [403, { detail: { code: "insufficient_authority", message: "x" } }, /not allowed to do that/],
     [404, { detail: "Member not found" }, /no longer exists/],
@@ -128,7 +165,7 @@ describe("MembersAdmin", () => {
     fetchMock.mockImplementation(() => reply(status, body));
     mount("Olivia", "owner");
 
-    await userEvent.selectOptions(within(row("Oskar")).getByTestId("member-role"), "viewer");
+    await userEvent.selectOptions(within(row("Erik")).getByTestId("member-role"), "viewer");
 
     const message = await screen.findByTestId("members-message");
     expect(message).toHaveTextContent(text);
@@ -140,7 +177,7 @@ describe("MembersAdmin", () => {
   it("a network failure is not shown as a success either", async () => {
     fetchMock.mockImplementation(() => Promise.reject(new TypeError("down")));
     mount("Olivia", "owner");
-    await userEvent.selectOptions(within(row("Oskar")).getByTestId("member-role"), "viewer");
+    await userEvent.selectOptions(within(row("Erik")).getByTestId("member-role"), "viewer");
     expect(await screen.findByTestId("members-message")).toHaveTextContent(/Could not reach the server/);
     await waitFor(() => expect(refresh).toHaveBeenCalled());
   });

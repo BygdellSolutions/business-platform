@@ -5,14 +5,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.auth import _busy, _issued, session_mode_only
+from app.api.members import require_recent_authentication
 from app.core import clock, invitations, memberships, passwords
 from app.core.auth import get_current_user
 from app.core.db import get_db
 from app.core.passwords import AuthBusy, admission
 from app.core.security_events import client_source
 from app.core.tenant import TenantContext, get_tenant_context
-from app.models import User
+from app.models import OrganizationInvitation, Role, User
 from app.schemas.auth import SessionResponse
+from app.schemas.members import RecentAuthentication
 from app.schemas.invitations import (
     AcceptedResponse,
     AcceptNewBody,
@@ -97,6 +99,8 @@ def list_invitations(
 def create_invitation(
     payload: InvitationCreate, request: Request, ctx: TenantContext = Depends(get_tenant_context), db: Session = Depends(get_db)
 ) -> InvitationCreated:
+    if payload.role == Role.OWNER:  # an owner invitation grants the top authority: it needs the password
+        require_recent_authentication(db, ctx, payload.password, request)
     now = clock.utcnow()
     created = _run(
         lambda: invitations.create(
@@ -107,7 +111,18 @@ def create_invitation(
 
 
 @router.post("/{invitation_id}/regenerate", response_model=InvitationCreated, status_code=status.HTTP_201_CREATED)
-def regenerate_invitation(invitation_id: uuid.UUID, request: Request, ctx: TenantContext = Depends(get_tenant_context), db: Session = Depends(get_db)) -> InvitationCreated:
+def regenerate_invitation(
+    invitation_id: uuid.UUID,
+    request: Request,
+    payload: RecentAuthentication | None = None,
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> InvitationCreated:
+    role = db.scalar(
+        select(OrganizationInvitation.role).where(OrganizationInvitation.id == invitation_id, OrganizationInvitation.organization_id == ctx.organization_id)
+    )
+    if role == Role.OWNER.value:
+        require_recent_authentication(db, ctx, payload.password if payload else None, request)
     now = clock.utcnow()
     created = _run(
         lambda: invitations.regenerate(

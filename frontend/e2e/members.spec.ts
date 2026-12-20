@@ -155,10 +155,11 @@ test("the last owner cannot leave or step down: the server refuses and nothing c
   expect(forged.status()).toBe(409);
 
   const myId = testRow(`select ou.id from organization_users ou join users u on u.id = ou.user_id where u.email = ${sql(w.email)}`);
-  const stepDown = await context.request.patch(bffUrl(w.orgId, `/members/${myId}`), { data: { role: "admin" } });
+  // Stepping down from owner needs the password too, so send it: the last-owner rule must be what refuses.
+  const stepDown = await context.request.patch(bffUrl(w.orgId, `/members/${myId}`), { data: { role: "admin", password: E2E_PASSWORD } });
   expect(stepDown.status()).toBe(409);
   expect(((await stepDown.json()) as { detail: { code: string } }).detail.code).toBe("last_owner");
-  const removal = await context.request.delete(bffUrl(w.orgId, `/members/${myId}`));
+  const removal = await context.request.delete(bffUrl(w.orgId, `/members/${myId}`), { data: { password: E2E_PASSWORD } });
   expect(removal.status()).toBe(403); // removing yourself is leave, which is refused as above
   expect(roleOf(w.email, w.orgId)).toBe("owner");
 });

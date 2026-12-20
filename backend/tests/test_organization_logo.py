@@ -109,6 +109,19 @@ def test_anything_but_a_readable_png_or_jpeg_within_the_limits_is_refused(client
     assert client.get(LOGO, headers=sales.headers).status_code == 404
 
 
+def test_only_the_png_and_jpeg_decoders_are_ever_tried(monkeypatch):
+    seen = {}
+    real_open = Image.open
+
+    def spy(*args, **kwargs):
+        seen.update(kwargs)
+        return real_open(*args, **kwargs)
+
+    monkeypatch.setattr(logo_image.Image, "open", spy)
+    logo_image.normalize(picture())
+    assert sorted(seen["formats"]) == ["JPEG", "PNG"]
+
+
 def test_a_file_over_the_byte_limit_is_refused(client, sales):
     noise = Image.frombytes("RGB", (900, 900), bytes(range(256)) * 2430 + bytes(900 * 900 * 3 - 256 * 2430))
     out = io.BytesIO()
