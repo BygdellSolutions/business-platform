@@ -258,6 +258,16 @@ def _usable(invitation: OrganizationInvitation | None, now: datetime) -> bool:
     return invitation is not None and invitation.accepted_at is None and invitation.revoked_at is None and invitation.expires_at > now
 
 
+def _issuer_still_entitled(rows: list[OrganizationUser], invitation: OrganizationInvitation) -> bool:
+    """An invitation carries its issuer's authority only while they hold it: removed, demoted below admin, or (for an
+    admin) no longer allowed to grant that role, and it stops working. Read from the locked membership rows."""
+    issuer = next((row for row in rows if row.user_id == invitation.created_by), None)
+    if issuer is None:
+        return False
+    role = Role(issuer.role)
+    return role == Role.OWNER or (role == Role.ADMIN and Role(invitation.role) in memberships.ADMIN_MANAGEABLE)
+
+
 def preview(db: Session, token: str, now: datetime) -> Preview:
     invitation = _find(db, token)
     if not _usable(invitation, now):
@@ -289,7 +299,7 @@ def _locked(db: Session, token: str) -> tuple[list[OrganizationUser], Organizati
 
 def accept_existing(db: Session, *, user: User, token: str, now: datetime, source: str | None) -> Accepted:
     """An authenticated account accepts. The bearer token alone is not enough: the account's email must be the invited one."""
-    _, invitation = _locked(db, token)
+    rows, invitation = _locked(db, token)
     current = auth_service.lock_user(db, user.id)  # lock order 3: still active?
     if current is None or not current.is_active:
         raise InvitationNotFound()
@@ -305,7 +315,7 @@ def accept_existing(db: Session, *, user: User, token: str, now: datetime, sourc
         if invitation.accepted_by == user.id and member is not None:
             return Accepted(invitation.organization_id, member.role, joined=False, replayed=True)  # an idempotent retry by the same person
         raise InvitationNotFound()
-    if invitation.revoked_at is not None or invitation.expires_at <= now:
+    if invitation.revoked_at is not None or invitation.expires_at <= now or not _issuer_still_entitled(rows, invitation):
         raise InvitationNotFound()
     if invitation.email != normalize_email(user.email):
         raise WrongAccount()  # nothing is consumed
@@ -340,7 +350,7 @@ def accept_new(
     invitation in ONE transaction. The email comes from the invitation; the password is already hashed (outside
     the transaction: nothing is written until every check has passed)."""
     rows, invitation = _locked(db, token)
-    if not _usable(invitation, now):
+    if not _usable(invitation, now) or not _issuer_still_entitled(rows, invitation):
         raise InvitationNotFound()
     if db.scalar(select(User.id).where(User.email == invitation.email)) is not None:
         raise AccountExists()
