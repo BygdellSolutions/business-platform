@@ -17,6 +17,7 @@ export const FIELD_LABELS: Record<string, Record<string, string>> = {
   },
   item: { type: "Type", name: "Name", description: "Description", unit: "Unit", price_ex_vat: "Price excl. VAT", vat_rate: "VAT %", active: "Active" },
   horse_note: { body: "Note" },
+  incoming_stock: { item_id: "Item", quantity: "Quantity", received: "Received", expected_on: "Expected on", supplier_id: "Supplier", reference: "Reference", unit_cost: "Unit cost", cancelled_at: "Cancelled" },
   horse_document: { filename: "File name", content_type: "Type", byte_size: "Size (bytes)" },
   appointment: {
     title: "Title",
@@ -71,6 +72,7 @@ export const ENTITY_LABELS: Record<string, string> = {
   customer: "Customer",
   supplier: "Supplier",
   item: "Item",
+  incoming_stock: "Incoming stock",
   horse: "Horse",
   horse_note: "Note",
   appointment: "Appointment",

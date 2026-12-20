@@ -17,6 +17,7 @@ All notable changes to `business-platform` will be documented in this file.
 - "Forgot password?" on the sign-in page: an emailed, single-use link (30 minutes) to choose a new password, with the same answer whether or not the address has an account, limits per address and per source, and a "your password was changed" notice. Needs a running job worker (`deploy/coolify/worker.yml`) to send anything.
 
 ### Security
+- Stock on its way (ordering, changing, receiving and cancelling a delivery) is now recorded in the item's change history, with who did it; stock that is on hand already had its own ledger.
 - An organization's horse documents together are capped at 1 GiB (one upload at a time per organization while the total is read), so a runaway client cannot fill the database and every backup.
 - The dev and CI PostgreSQL ports in `docker-compose.yml` are published on the loopback interface only, no longer on every network interface.
 - Backup dumps and manifests are created readable by their owner only (umask 077); a failed `pg_restore` logs only its exit code and first error line, since its detail lines quote rows.
