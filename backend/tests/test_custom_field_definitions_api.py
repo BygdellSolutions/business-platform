@@ -431,3 +431,18 @@ def test_an_option_in_the_path_must_belong_to_that_definition(client: TestClient
 
     assert response.status_code == 404
     assert client.patch(f"{BASE}/definitions/{grade.grade['id']}/options/{uuid.uuid4()}", json={"label": "x"}, headers=cf.headers).status_code == 404
+
+
+def test_definitions_and_options_stop_at_their_caps(client: TestClient, cf, monkeypatch):
+    from app.modules.custom_fields import service
+
+    monkeypatch.setattr(service, "MAX_DEFINITIONS_PER_ENTITY", 2)
+    monkeypatch.setattr(service, "MAX_OPTIONS_PER_FIELD", 1)
+    # "transaction" has no fields yet in this fixture; the cap counts one kind of record on its own
+    grade = define(client, cf, key="grade", entity_type="transaction", field_type="select").json()
+    assert define(client, cf, key="second", entity_type="transaction").status_code == 201
+    assert define(client, cf, key="third", entity_type="transaction").status_code == 422
+
+    options = f"{BASE}/definitions/{grade['id']}/options"
+    assert client.post(options, json={"label": "High"}, headers=cf.headers).status_code == 201
+    assert client.post(options, json={"label": "Low"}, headers=cf.headers).status_code == 422

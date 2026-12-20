@@ -17,6 +17,11 @@ All notable changes to `business-platform` will be documented in this file.
 - "Forgot password?" on the sign-in page: an emailed, single-use link (30 minutes) to choose a new password, with the same answer whether or not the address has an account, limits per address and per source, and a "your password was changed" notice. Needs a running job worker (`deploy/coolify/worker.yml`) to send anything.
 
 ### Security
+- The dev and CI PostgreSQL ports in `docker-compose.yml` are published on the loopback interface only, no longer on every network interface.
+- Backup dumps and manifests are created readable by their owner only (umask 077); a failed `pg_restore` logs only its exit code and first error line, since its detail lines quote rows.
+- Erasing an account also clears the network address on support tickets matched by its email; operator ticket views print control characters as text instead of sending them to the terminal.
+- Caps: 500 lines per order when added one by one, 100 custom fields per kind of record, 100 options per select field; horse document uploads take the horse's lock so parallel uploads cannot pass the 100-document cap.
+- The history screen only looks up names for values that are real ids, so text in a custom-field history value is never put in a request path.
 - The change history no longer shows a horse's journal events to roles that cannot open the journal (accountant, viewer); a module registers such a restriction with `core/history_access.py`.
 - A finished appointment can no longer be reopened by moving its end into the future, which used to let it be cancelled or deleted afterwards.
 - Invoice and receipt emails take a per-organization lock while the daily allowance is counted, so emails sent at the same moment can no longer all pass the limit together.

@@ -248,6 +248,32 @@ def test_erasing_an_account_takes_the_words_out_of_its_tickets(client: TestClien
     assert (others.email, others.message) == ("other@example.test", MESSAGE)  # nobody else's ticket is touched
 
 
+def test_erasing_an_account_also_takes_the_network_address_off_tickets_matched_by_email(client: TestClient, db_session: Session):
+    user = make_user(db_session, name="Tina Therapist")
+    reference = send(client, {**BODY, "email": user.email}).json()["reference"]  # sent while signed out: matched by its email
+    ticket = {t.reference: t for t in tickets(db_session)}[reference]
+    ticket.source = "203.0.113.9"
+    db_session.commit()
+    from datetime import datetime, timezone
+
+    from app.core import account_data
+
+    account_data.erase_account(db_session, user, datetime.now(timezone.utc))
+
+    db_session.expire_all()  # the raw UPDATE ran behind the loaded ticket
+    erased = {t.reference: t for t in tickets(db_session)}[reference]
+    assert (erased.email, erased.source, erased.user_id) == ("erased", None, None)
+
+
+def test_the_operator_views_show_terminal_escapes_as_text(client: TestClient, db_session: Session):
+    reference = send(client, {**BODY, "message": "hello \x1b[2J\x1b]0;owned\x07 world"}).json()["reference"]
+    shown = admin.support_show(db_session, reference=reference)
+    listed = admin.support_tickets_report(db_session)[0]
+    for text in (shown, listed):
+        assert "\x1b" not in text and "\x07" not in text  # no control characters reach the terminal
+    assert "\\x1b[2J" in shown  # the sender's characters are still readable, as text
+
+
 def test_the_operator_can_list_read_resend_and_close_a_ticket(client: TestClient, db_session: Session, monkeypatch):
     reference = send(client).json()["reference"]
 

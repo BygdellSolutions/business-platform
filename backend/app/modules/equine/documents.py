@@ -132,7 +132,7 @@ def upload_document(
     except (binascii.Error, ValueError):
         raise _invalid("The file could not be read.") from None
     check_content(payload.content_type, content)
-    get_scoped_or_404(db, ctx, Horse, horse_id)
+    get_scoped_or_404(db, ctx, Horse, horse_id, for_update=True)  # one upload at a time per horse, so parallel uploads cannot all pass the count
     count = db.scalar(
         select(func.count()).select_from(HorseDocument).where(HorseDocument.organization_id == ctx.organization_id, HorseDocument.horse_id == horse_id)
     )

@@ -41,6 +41,7 @@ from app.modules.sales.pricing import (
     discounted_unit_price,
 )
 from app.modules.sales.schemas import (
+    MAX_LINES_PER_ORDER,
     PayNow,
     BoughtLine,
     SalesSummary,
@@ -849,6 +850,9 @@ def add_line(
 ) -> LineRead:
     tx = _lock(db, ctx, transaction_id)
     _require_draft(tx)
+    on_order = db.scalar(select(func.count()).select_from(TransactionLine).where(TransactionLine.organization_id == ctx.organization_id, TransactionLine.transaction_id == tx.id))
+    if (on_order or 0) >= MAX_LINES_PER_ORDER:  # counted under the order's lock; creation is capped per request, this caps what adding one by one reaches
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"An order can have at most {MAX_LINES_PER_ORDER} lines.")
     values = _new_line_values(db, ctx, payload, customer_id=tx.billing_customer_id, on_date=tx.transaction_date)
     tx.version += 1  # no precondition (adding commutes with other edits), but the transaction changed
     last_position = db.scalar(

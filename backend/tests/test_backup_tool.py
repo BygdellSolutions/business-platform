@@ -7,6 +7,7 @@ container drill). The database is real: the manifest's counts and revision are r
 import hashlib
 import json
 import re
+import sys
 
 import pytest
 
@@ -55,6 +56,15 @@ def test_a_backup_writes_a_dump_and_a_manifest_that_describe_each_other(restore_
     assert manifest["pg_dump_major_version"] == 17 and manifest["postgres_server_version"]
     assert manifest["duration_seconds"] >= 0 and manifest["database_bytes"] > 0
     assert "--no-password" not in manifest["dump_options"] and "--format=custom" in manifest["dump_options"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="file modes are POSIX")
+def test_the_dump_and_the_manifest_are_readable_by_their_owner_only(restore_world, tmp_path):
+    result, _ = run_backup(restore_world, tmp_path)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    for name in ("bp.dump", "bp.dump.manifest.json"):
+        assert (tmp_path / name).stat().st_mode & 0o077 == 0, name  # no group or other access
 
 
 def test_the_manifest_and_the_output_hold_no_credential_or_tenant_data(restore_world, tmp_path):

@@ -240,12 +240,22 @@ def _resolve_reference_config(
     return config.source, parent.id, config.filter
 
 
+# Per organization and entity type, and per select field: far more than a business needs, so only a runaway client reaches them.
+MAX_DEFINITIONS_PER_ENTITY = 100
+MAX_OPTIONS_PER_FIELD = 100
+
+
 def create_definition(
     db: Session, ctx: TenantContext, payload: DefinitionCreate
 ) -> CustomFieldDefinition:
     entity = registry.get(payload.entity_type)
     if entity is None or not entity.custom_fields:
         raise error(422, ("entity_type",), "Unknown entity type", "custom_field.entity_type")
+    defined = db.scalar(
+        select(func.count()).select_from(CustomFieldDefinition).where(CustomFieldDefinition.organization_id == ctx.organization_id, CustomFieldDefinition.entity_type == payload.entity_type)
+    )
+    if (defined or 0) >= MAX_DEFINITIONS_PER_ENTITY:
+        raise error(422, ("key",), f"At most {MAX_DEFINITIONS_PER_ENTITY} custom fields per kind of record", "custom_field.too_many")
     exists = db.scalar(
         select(func.count())
         .select_from(CustomFieldDefinition)
@@ -339,6 +349,8 @@ def add_option(
     existing = options_by_definition(db, ctx, [definition.id]).get(definition.id, [])
     if _label_taken(existing, payload.label):
         raise HTTPException(status.HTTP_409_CONFLICT, detail="This field already has an option with that label")
+    if len(existing) >= MAX_OPTIONS_PER_FIELD:
+        raise error(422, ("label",), f"At most {MAX_OPTIONS_PER_FIELD} options per field", "custom_field.too_many_options")
     position = (max((o.position for o in existing), default=0)) + POSITION_STEP
     option = create_scoped(
         db, ctx, CustomFieldOption, definition_id=definition.id, label=payload.label, position=position

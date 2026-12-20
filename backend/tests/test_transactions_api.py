@@ -706,3 +706,14 @@ def test_every_mutation_locks_the_transaction_row_first(client: TestClient, sale
     writes = [i for i, s in enumerate(statements) if s.lstrip().upper().startswith(("UPDATE", "INSERT", "DELETE"))]
     assert locks, "the transaction row was never locked"
     assert not writes or min(locks) < min(writes), "a write happened before the lock"
+
+
+def test_lines_added_one_by_one_stop_at_the_per_order_cap(client: TestClient, sales, monkeypatch):
+    from app.modules.sales import api
+
+    monkeypatch.setattr(api, "MAX_LINES_PER_ORDER", 2)
+    tx = create(client, sales, lines=[ad_hoc()]).json()
+    url = f"/api/transactions/{tx['id']}/lines"
+    assert client.post(url, json=ad_hoc(), headers=sales.headers).status_code == 201
+    refused = client.post(url, json=ad_hoc(), headers=sales.headers)
+    assert refused.status_code == 422 and "at most 2 lines" in refused.text
