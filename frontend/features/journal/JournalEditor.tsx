@@ -67,7 +67,7 @@ export function JournalEditor({ entry, autosaveMs = AUTOSAVE_MS }: { entry: Jour
   const [body, setBody] = useState(entry.body);
   const [followUp, setFollowUp] = useState(entry.follow_up_on ?? "");
   const drawable = illustrationOf(entry.diagram_version) !== null; // an entry drawn on a picture this build lacks is not drawn on another one
-  const [editor, dispatch] = useReducer(editorReducer, entry.marks, (marks) => initialState(marks, entry.next_mark_number));
+  const [editor, dispatch] = useReducer(editorReducer, entry.marks, (marks) => initialState(marks));
   const [side, setSide] = useState<MarkSide>("left");
   const [tool, setTool] = useState<ActiveTool>("select");
   const [selected, setSelected] = useState<string | null>(null);
@@ -328,7 +328,7 @@ export function JournalEditor({ entry, autosaveMs = AUTOSAVE_MS }: { entry: Jour
 
       <div className="panel flex flex-col gap-3">
         <TextAreaField label="Observations, assessment, treatment, response, advice and follow-up" name="body" rows={10} value={body} onChange={setBody} error={problems.byField.body} />
-        <p className="text-xs text-zinc-500">{body.length.toLocaleString("en")} of 20,000 characters. Refer to a mark by its number, for example “mark 2”.</p>
+        <p className="text-xs text-zinc-500">{body.length.toLocaleString("en")} of 20,000 characters. Refer to a mark by its number, for example “mark 2”. Marks are numbered in the order they were placed; deleting one renumbers the rest, so check any “mark 2” in the text.</p>
       </div>
 
       <ErrorSummary messages={error?.kind === "validation" ? problems.general : []} />

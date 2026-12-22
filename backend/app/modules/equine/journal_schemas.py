@@ -27,9 +27,8 @@ class Mark(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: uuid.UUID
-    # The mark's number within its entry, so the text can say "see mark 3". Given by the browser when a mark is drawn and kept for
-    # as long as the entry exists (deleting mark 2 does not turn mark 3 into 2); a mark that arrives without one is numbered by the
-    # backend (journal.py). Unique within an entry.
+    # The mark's number within its entry, so the text can say "see mark 3". The backend numbers a draft's marks 1, 2, 3... in their order
+    # on every save (journal.py), so a number sent here is only a hint; it is accepted for older clients. Unique within an entry.
     number: int | None = Field(default=None, ge=1, le=9999)
     side: Side
     tool: Tool
@@ -174,7 +173,7 @@ class JournalRead(BaseModel):
     order_number: int | None = None  # the linked order's number (none when it no longer exists)
     marks: list[Mark]
     diagram_version: int
-    next_mark_number: int  # the number the next new mark gets (a number is never reused within an entry)
+    next_mark_number: int  # always the number of marks + 1 now (marks are numbered by their place); kept for older clients
     status: str
     version: int  # send back as If-Match when changing or finalizing a draft
     finalized_at: datetime | None
