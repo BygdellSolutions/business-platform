@@ -232,7 +232,7 @@ def test_every_mark_is_drawn_with_the_same_stroke_whatever_was_drawn_before_it()
     picture.canv = Pen()
     picture.draw()
     widths = [width for name, width in picture.canv.calls if name == "line"]
-    assert len(widths) == 6 and widths == pytest.approx([3 * picture.width / 400] * 6)  # the first mark's badge must not thin the second mark's cross
+    assert len(widths) == 6 and widths == pytest.approx([1.5 * picture.width / 400] * 6)  # the first mark's badge must not thin the second mark's cross
 
 
 def test_a_line_runs_between_its_two_points_and_an_arrow_ends_in_a_head():

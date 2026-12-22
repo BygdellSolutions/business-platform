@@ -188,7 +188,7 @@ class Picture(Flowable):
         page.setLineCap(1)
         page.setLineJoin(1)
         for mark in self.marks:
-            page.setLineWidth(3 * k)  # per mark: the previous mark's badge left the pen thin
+            page.setLineWidth(1.5 * k)  # a thin stroke (the owner's choice), set per mark so that the badge's outline never changes it; same as DiagramCanvas.tsx
             (x1, y1) = point(*mark.points[0])
             size = 9 * k
             if mark.tool in ("line", "arrow"):
