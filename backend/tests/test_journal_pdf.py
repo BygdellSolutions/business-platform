@@ -1,16 +1,19 @@
 """The PDF of a finalized journal entry: what it prints, who may get it, that a draft has none, and that marks land where they were drawn."""
 
+import base64
+import io
 import uuid
 from datetime import datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 from sqlalchemy.orm import Session
 
 from app.models import Role
 from app.modules.equine import journal_pdf
 from tests.factories import add_member, make_customer, make_horse, make_org, make_user
-from tests.pdf_support import page_texts, pdf_text
+from tests.pdf_support import page_texts, pdf_text, reader
 
 LEFT = {"id": "11111111-1111-4111-8111-111111111111", "number": 1, "side": "left", "tool": "o", "points": [[0.39, 0.48]]}
 RIGHT = {"id": "22222222-2222-4222-8222-222222222222", "number": 2, "side": "right", "tool": "arrow", "points": [[0.25, 0.5], [0.75, 0.5]]}
@@ -93,6 +96,27 @@ def test_long_text_paginates_and_is_never_cut(client: TestClient, world):
     text = "\n".join(pages)
     assert len(pages) > 1 and "Line 1:" in text and "Line 349:" in text
     assert "page 2 of" in pages[1]
+
+
+def test_the_pdf_prints_the_organizations_current_logo_and_never_another_ones(client: TestClient, db_session: Session, world):
+    org, horse, people = world
+    entry = _entry(client, horse, people["owner"], body="x")
+
+    def logos() -> list:  # the horse pictures are on the page too; the logo is the one that is not them
+        images = reader(client.get(_url(horse, entry, "/pdf"), headers=people["owner"]).content).pages[0].images
+        return [image.image.convert("RGB").getpixel((1, 1)) for image in images if image.image.size == (300, 100)]
+
+    def upload(headers, color) -> None:
+        out = io.BytesIO()
+        Image.new("RGB", (300, 100), color).save(out, format="PNG")
+        assert client.post("/api/organization/logo", json={"data_base64": base64.b64encode(out.getvalue()).decode()}, headers=headers).status_code == 200
+
+    assert logos() == []  # no logo yet
+    upload(people["owner"], (200, 0, 0))
+    assert logos() == [(200, 0, 0)]
+    other = _person(db_session, make_org(db_session, name="Other Org"), Role.OWNER, "Outsider")
+    upload(other, (0, 0, 200))
+    assert logos() == [(200, 0, 0)]  # another organization's logo never reaches this PDF
 
 
 def test_a_draft_has_no_pdf(client: TestClient, world):
