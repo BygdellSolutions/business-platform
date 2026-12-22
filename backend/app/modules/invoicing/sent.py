@@ -9,10 +9,14 @@ from collections.abc import Sequence
 
 from datetime import datetime
 
-from sqlalchemy import exists, func, select, text
+from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
+from app.core import email_allowance
 from app.modules.invoicing.models import Invoice, InvoiceEmail, ReceiptEmail
+
+email_allowance.register(InvoiceEmail)
+email_allowance.register(ReceiptEmail)
 
 
 def emailed_invoice_ids(db: Session, organization_id: uuid.UUID, invoice_ids: Sequence[uuid.UUID]) -> set[uuid.UUID]:
@@ -33,15 +37,10 @@ def emailed_expression():
 
 
 def lock_allowance(db: Session, organization_id: uuid.UUID) -> None:
-    """Take the organization's email-allowance lock until the surrounding transaction ends. Call it BEFORE `emails_since`: the sender
-    then counts only after the previous sender's row is committed, so parallel sends cannot all pass the daily cap together.
-    (An advisory lock, not a row lock: there is no row to lock before the first email.)"""
-    db.execute(text("select pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": f"email-allowance:{organization_id}"})
+    """See `app.core.email_allowance.lock` (call it BEFORE `emails_since`)."""
+    email_allowance.lock(db, organization_id)
 
 
 def emails_since(db: Session, organization_id: uuid.UUID, since: datetime) -> int:
-    """Every email attempt of the organization since `since`, invoices and receipts together, failed ones included (its daily allowance)."""
-    total = 0
-    for model in (InvoiceEmail, ReceiptEmail):
-        total += db.scalar(select(func.count()).select_from(model).where(model.organization_id == organization_id, model.created_at >= since)) or 0
-    return total
+    """Every email attempt of the organization since `since` (its daily allowance): invoices and receipts, and whatever else registered its log."""
+    return email_allowance.count_since(db, organization_id, since)

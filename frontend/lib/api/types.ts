@@ -2187,6 +2187,25 @@ export interface JournalCorrection {
 
 
 
+/** GET .../journal/{entry}/email-draft: where the send-to-owner form starts. */
+export interface JournalEmailDraft {
+  to: string;
+  subject: string;
+  owner_name: string;
+}
+
+/** One attempt to email a finalized journal entry to the horse's owner (kept also when it failed). */
+export interface JournalEmailLog {
+  id: string;
+  to_email: string;
+  subject: string;
+  note: string | null;
+  status: "sent" | "queued" | "failed";
+  error: string | null;
+  created_at: string;
+  sent_by_name: string | null;
+}
+
 export interface JournalEntry {
 
   id: string;

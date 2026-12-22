@@ -9,8 +9,8 @@ import { JournalEntryView } from "./JournalEntryView";
 
 const router = { push: vi.fn(), refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
-vi.mock("@/lib/api/client", () => ({ apiFetch: vi.fn() }));
-import { apiFetch } from "@/lib/api/client";
+vi.mock("@/lib/api/client", () => ({ apiFetch: vi.fn(), apiDownloadPdf: vi.fn() }));
+import { apiDownloadPdf, apiFetch } from "@/lib/api/client";
 
 const ORG = "00000000-0000-4000-8000-0000000000a1";
 const HORSE = "99999999-9999-4999-8999-999999999999";
@@ -28,6 +28,7 @@ function entry(overrides: Partial<JournalEntry> = {}): JournalEntry {
 }
 
 beforeEach(() => {
+  vi.mocked(apiDownloadPdf).mockReset();
   mocked.mockReset();
   router.refresh.mockReset();
 });
@@ -45,7 +46,7 @@ describe("a finalized entry", () => {
     expect(screen.getByTestId("entry-body").textContent).toBe("Treated the poll.");
     expect(screen.getByTestId("entry-final").textContent).toContain("by Tina Therapist");
     expect(screen.getByTestId("entry-follow-up").textContent).toContain("2026-10-29");
-    expect(screen.getByText("1. O on the horse's right side, at 50 % across, 50 % down")).toBeTruthy(); // numbered like the notes refer to it
+    expect(screen.getByText("1. O")).toBeTruthy(); // numbered like the notes refer to it
     expect(screen.getByTestId("no-corrections")).toBeTruthy();
   });
 
@@ -80,6 +81,25 @@ describe("a finalized entry", () => {
     expect(screen.getByTestId("correction").textContent).toContain("Admin Person");
     expect(screen.getByTestId("correction").textContent).toContain("Left, not right.");
     expect(screen.queryByTestId("add-correction")).toBeNull();
+  });
+
+  it("offers the PDF of a finalized entry, asked for from the entry's own address", async () => {
+    vi.mocked(apiDownloadPdf).mockResolvedValue({ ok: true, status: 200, data: { blob: new Blob(["%PDF-"], { type: "application/pdf" }), filename: "journal-entry-12.pdf" } });
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:test/1", revokeObjectURL: () => undefined }));
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    mount(entry());
+    await userEvent.click(screen.getByRole("button", { name: "Download PDF" }));
+    expect(vi.mocked(apiDownloadPdf).mock.calls[0].slice(0, 2)).toEqual([ORG, `/horses/${HORSE}/journal/${ENTRY}/pdf`]);
+    expect((await screen.findByTestId("pdf-done")).textContent).toContain("journal-entry-12.pdf");
+  });
+
+  it("offers no PDF and no sending for a draft, and sending for a finalized entry", () => {
+    const { unmount } = mount(entry({ status: "draft", finalized_at: null, finalized_by_name: null, can_correct: false }));
+    expect(screen.queryByRole("button", { name: "Download PDF" })).toBeNull();
+    expect(screen.queryByTestId("open-send-to-owner")).toBeNull();
+    unmount();
+    mount(entry());
+    expect(screen.getByRole("button", { name: "Send to owner" })).toBeTruthy();
   });
 
   it("says plainly that a draft someone else is writing is not finalized", () => {

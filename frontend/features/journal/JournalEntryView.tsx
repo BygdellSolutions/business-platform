@@ -10,10 +10,12 @@ import { ErrorSummary } from "@/components/ui/ErrorSummary";
 import { TextAreaField } from "@/components/ui/Field";
 import { apiFetch } from "@/lib/api/client";
 import type { JournalEntry } from "@/lib/api/types";
+import { DownloadPdf } from "@/features/invoices/DownloadPdf";
 import { problemsFrom, useMutation } from "@/lib/forms";
 import { formatDay } from "@/lib/timestamps";
 import { DiagramCanvas } from "./DiagramCanvas";
 import { describe, numberOf, SIDE_LABELS } from "./marks";
+import { SendToOwnerPanel } from "./SendToOwnerPanel";
 
 /**
  * A finalized entry: exactly what was frozen (text and marks on both sides of the horse), who finalized it and when, and the dated
@@ -68,6 +70,8 @@ export function JournalEntryView({ entry, timeZone }: { entry: JournalEntry; tim
             Not finalized yet.
           </p>
         )}
+        {entry.status === "final" && (<DownloadPdf invoice={{ id: entry.id, status: "issued" }} path={`/horses/${entry.horse_id}/journal/${entry.id}/pdf`} label="Download PDF" noun="entry" />)}
+        {entry.status === "final" && <SendToOwnerPanel horseId={entry.horse_id} entryId={entry.id} timeZone={timeZone} />}
       </div>
 
       <div className="panel flex flex-col gap-3">

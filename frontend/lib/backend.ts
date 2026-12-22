@@ -148,8 +148,8 @@ export interface BackendRequest {
  * The ONE binary resource the BFF passes through: the frozen PDF of an invoice. Everything else it
  * relays is JSON text.
  */
-// An invoice's PDF, a credit note's, a receipt's, or the PDF of a payment reminder email (all served under the invoices area).
-const INVOICE_PDF_PATH = /^\/api\/invoices\/(?:(?:credit-notes\/|receipts\/)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/emails\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/pdf$/i;
+// An invoice's PDF, a credit note's, a receipt's, the PDF of a payment reminder email (all served under the invoices area), or the PDF of a finalized journal entry.
+const INVOICE_PDF_PATH = /^\/api\/invoices\/(?:(?:credit-notes\/|receipts\/)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/emails\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/pdf$|^\/api\/horses\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/journal\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/pdf$/i;
 
 export function isInvoicePdfPath(apiPath: string): boolean {
   return INVOICE_PDF_PATH.test(apiPath);

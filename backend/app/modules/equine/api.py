@@ -17,7 +17,7 @@ from app.core.tenant_scope import (
     scoped_select,
 )
 from app.models import Customer, User
-from app.modules.equine import documents, journal
+from app.modules.equine import documents, journal, journal_emailing
 from app.modules.equine.models import Horse, HorseNote
 from app.modules.equine.schemas import HorseCreate, HorseNoteRead, HorseNoteWrite, HorseRead, HorseUpdate
 from app.schemas.customer import CustomerRef
@@ -220,3 +220,4 @@ def delete_horse_note(horse_id: uuid.UUID, note_id: uuid.UUID, ctx: TenantContex
 
 router.include_router(documents.router)  # /api/horses/{horse_id}/documents
 router.include_router(journal.router)  # /api/horses/{horse_id}/journal (its own roles: see journal.py)
+router.include_router(journal_emailing.router)  # /api/horses/{horse_id}/journal/{entry_id}/email, emails, email-draft
