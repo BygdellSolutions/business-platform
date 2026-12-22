@@ -26,8 +26,8 @@ def history(db_session: Session):
         db_session.execute(
             text(
                 """
-                INSERT INTO horse_journal_entries (organization_id, horse_id, visit_at, practitioner_name, body, status)
-                SELECT :o, :h, TIMESTAMPTZ '2020-01-01 10:00+00' + (n || ' hours')::interval, 'Tina', repeat('long text ', 600) || n, 'draft'
+                INSERT INTO horse_journal_entries (organization_id, horse_id, horse_number, visit_at, practitioner_name, body, status)
+                SELECT :o, :h, n, TIMESTAMPTZ '2020-01-01 10:00+00' + (n || ' hours')::interval, 'Tina', repeat('long text ', 600) || n, 'draft'
                 FROM generate_series(1, :n) AS n
                 """
             ),

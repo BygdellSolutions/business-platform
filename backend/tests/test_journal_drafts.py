@@ -136,6 +136,6 @@ def test_the_list_pages_and_sorts(client: TestClient, world):
     for index in range(3):
         _draft(client, kalle if index % 2 == 0 else storm, people["owner"], visit_at=f"2026-10-0{index + 1}T10:00:00+00:00")
     assert len(client.get("/api/journal/drafts", params={"limit": 2}, headers=people["owner"]).json()) == 2
-    assert [r["number"] for r in client.get("/api/journal/drafts", params={"sort": "number", "dir": "desc"}, headers=people["owner"]).json()] == [3, 2, 1]
+    assert [r["number"] for r in client.get("/api/journal/drafts", params={"sort": "number", "dir": "desc"}, headers=people["owner"]).json()] == [2, 1, 1]  # per horse: Kalle has no. 1 and 2, Storm no. 1
     assert [r["horse_name"] for r in client.get("/api/journal/drafts", params={"sort": "horse"}, headers=people["owner"]).json()] == ["Kalle", "Kalle", "Storm"]
     assert client.get("/api/journal/drafts", params={"sort": "preview"}, headers=people["owner"]).status_code == 422

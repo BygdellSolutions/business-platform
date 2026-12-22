@@ -130,7 +130,7 @@ class JournalSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    number: int  # per organization, from the database
+    number: int  # the entry's number for its horse (1 = the horse's first entry), from `horse_number`
     horse_id: uuid.UUID
     visit_at: datetime
     practitioner_name: str
@@ -154,7 +154,7 @@ class JournalRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    number: int  # per organization, from the database
+    number: int  # the entry's number for its horse (1 = the horse's first entry), from `horse_number`
     horse_id: uuid.UUID
     visit_at: datetime
     practitioner_user_id: uuid.UUID | None

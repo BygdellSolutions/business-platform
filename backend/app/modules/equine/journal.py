@@ -96,7 +96,7 @@ def _check_order(db: Session, ctx: TenantContext, order_id: uuid.UUID) -> None:
 def _matches(q: str):
     """Entries whose text or practitioner contains `q`, or whose number is `q`."""
     pattern = contains_pattern(q)
-    return or_(HorseJournalEntry.body.ilike(pattern, escape="\\"), HorseJournalEntry.practitioner_name.ilike(pattern, escape="\\"), number_matches(HorseJournalEntry.number, q))
+    return or_(HorseJournalEntry.body.ilike(pattern, escape="\\"), HorseJournalEntry.practitioner_name.ilike(pattern, escape="\\"), number_matches(HorseJournalEntry.horse_number, q))
 
 
 def _may_change(ctx: TenantContext, entry: HorseJournalEntry) -> bool:
@@ -117,6 +117,7 @@ def _read(db: Session, ctx: TenantContext, entry: HorseJournalEntry) -> JournalR
     author_names = dict(db.execute(select(User.id, User.name).where(User.id.in_({c.created_by for c in corrections} - {None}))).all()) if corrections else {}
     return JournalRead.model_validate(entry).model_copy(
         update={
+            "number": entry.horse_number,  # the entry's number for its horse; the organization-wide record number is not shown
             "created_by_name": names.get(entry.created_by),
             "finalized_by_name": names.get(entry.finalized_by),
             "can_change": entry.status == JOURNAL_DRAFT and _may_change(ctx, entry),
@@ -167,7 +168,7 @@ for its text and marks)."""
     if date_to is not None:
         query = query.where(HorseJournalEntry.visit_at < datetime.combine(date_to, time.min, tzinfo=timezone.utc) + timedelta(days=1))
     columns = {
-        "number": HorseJournalEntry.number,
+        "number": HorseJournalEntry.horse_number,
         "visit": HorseJournalEntry.visit_at,
         "by": func.lower(HorseJournalEntry.practitioner_name),
         "status": HorseJournalEntry.status,
@@ -179,7 +180,7 @@ for its text and marks)."""
     names = _names(db, entries)
     return [
         JournalSummary(
-            id=e.id, number=e.number, horse_id=e.horse_id, visit_at=e.visit_at, practitioner_name=e.practitioner_name, status=e.status,
+            id=e.id, number=e.horse_number, horse_id=e.horse_id, visit_at=e.visit_at, practitioner_name=e.practitioner_name, status=e.status,
             follow_up_on=e.follow_up_on, mark_count=len(e.marks), preview=e.body.strip()[:PREVIEW_LENGTH], version=e.version,
             created_by=e.created_by, created_by_name=names.get(e.created_by),
         )
@@ -189,9 +190,11 @@ for its text and marks)."""
 
 @router.post("", response_model=JournalRead, status_code=status.HTTP_201_CREATED)
 def create_entry(horse_id: uuid.UUID, payload: JournalCreate, ctx: TenantContext = Depends(journal_access), db: Session = Depends(get_db)) -> JournalRead:
-    get_scoped_or_404(db, ctx, Horse, horse_id)
+    get_scoped_or_404(db, ctx, Horse, horse_id, for_update=True)  # one writer at a time per horse: two new entries never get the same number
     if payload.order_id is not None:
         _check_order(db, ctx, payload.order_id)
+    # One past the horse's highest: a deleted draft's number may be handed out again (a draft has never been sent or printed), a finalized entry's never.
+    horse_number = (db.scalar(select(func.max(HorseJournalEntry.horse_number)).where(HorseJournalEntry.organization_id == ctx.organization_id, HorseJournalEntry.horse_id == horse_id)) or 0) + 1
     practitioner = _practitioner(db, ctx, payload.practitioner_user_id) if payload.practitioner_user_id is not None else ctx.user
     marks, next_mark_number = _numbered([mark.model_dump(mode="json", exclude_none=False) for mark in payload.marks])
     entry = create_scoped(
@@ -199,6 +202,7 @@ def create_entry(horse_id: uuid.UUID, payload: JournalCreate, ctx: TenantContext
         ctx,
         HorseJournalEntry,
         horse_id=horse_id,
+        horse_number=horse_number,
         visit_at=payload.visit_at or datetime.now(timezone.utc),
         practitioner_user_id=practitioner.id,
         practitioner_name=practitioner.name,
@@ -341,7 +345,7 @@ def _pdf_document(db: Session, ctx: TenantContext, entry: HorseJournalEntry) -> 
     return journal_pdf.JournalPdfDocument(
         language=organization.document_language or "sv",  # an organization that has chosen none prints Swedish, as its invoice mail does
         organization_name=organization.name,
-        number=entry.number,
+        number=entry.horse_number,
         horse_name=horse.name,
         owner_name=owner.name,
         visit=entry.visit_at.astimezone(zone).strftime("%Y-%m-%d %H:%M"),
@@ -472,7 +476,7 @@ def list_follow_ups(
     names = _names(db, [entry for entry, _, _ in rows])
     return [
         JournalSummary(
-            id=e.id, number=e.number, horse_id=e.horse_id, horse_name=horse_name, owner_name=owner_name, visit_at=e.visit_at,
+            id=e.id, number=e.horse_number, horse_id=e.horse_id, horse_name=horse_name, owner_name=owner_name, visit_at=e.visit_at,
             practitioner_name=e.practitioner_name, status=e.status, follow_up_on=e.follow_up_on, mark_count=len(e.marks),
             preview=e.body.strip()[:PREVIEW_LENGTH], version=e.version, created_by=e.created_by, created_by_name=names.get(e.created_by),
         )
@@ -499,7 +503,7 @@ def list_drafts(
 ) -> list[JournalSummary]:
     """The drafts this person can finish, oldest visit first (what has waited longest), across all horses of the organization."""
     columns = {
-        "number": HorseJournalEntry.number,
+        "number": HorseJournalEntry.horse_number,
         "horse": func.lower(Horse.name),
         "visit": HorseJournalEntry.visit_at,
         "by": func.lower(HorseJournalEntry.practitioner_name),
@@ -517,7 +521,7 @@ def list_drafts(
     names = _names(db, [entry for entry, _ in rows])
     return [
         JournalSummary(
-            id=e.id, number=e.number, horse_id=e.horse_id, horse_name=horse_name, visit_at=e.visit_at, practitioner_name=e.practitioner_name,
+            id=e.id, number=e.horse_number, horse_id=e.horse_id, horse_name=horse_name, visit_at=e.visit_at, practitioner_name=e.practitioner_name,
             status=e.status, follow_up_on=e.follow_up_on, mark_count=len(e.marks), preview=e.body.strip()[:PREVIEW_LENGTH], version=e.version,
             created_by=e.created_by, created_by_name=names.get(e.created_by),
         )
