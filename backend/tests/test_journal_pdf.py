@@ -125,8 +125,8 @@ def test_every_mark_is_on_its_own_line_with_its_note_after_the_number(client: Te
     entry = _entry(client, horse, people["owner"], body="x", marks=marks)
     assert [mark["note"] for mark in entry["marks"]] == ["Sore, warm to the touch", None, None]  # trimmed; blank is no note
     text = pdf_text(client.get(_url(horse, entry, "/pdf"), headers=people["owner"]).content)
-    assert "1. O: Sore, warm to the touch\n3. X\n" in text  # one line each; a mark without a note prints as before
-    assert "2. Arrow\n" in text and "2. Arrow:" not in text
+    assert "1. O: Sore, warm to the touch\n2. X\n" in text  # one line each, numbered by their place; a mark without a note prints as before
+    assert "3. Arrow\n" in text and "3. Arrow:" not in text
 
 
 def test_a_note_is_short_and_must_be_drawable(client: TestClient, world):

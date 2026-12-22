@@ -65,19 +65,12 @@ def _practitioner(db: Session, ctx: TenantContext, user_id: uuid.UUID) -> User:
     return member
 
 
-def _numbered(marks: list[dict], counter: int = 1) -> tuple[list[dict], int]:
-    """Every mark gets a number: the ones that have one keep it, the others take the next numbers in the order they came. `counter` is
-    one past the highest number ever handed out in this entry; numbers only go up from it, so a deleted mark's number is never given
-    to another mark. Returns the marks and the new counter."""
-    taken = [mark["number"] for mark in marks if mark.get("number") is not None]
-    following = max([counter, *(number + 1 for number in taken)])
-    result = []
-    for mark in marks:
-        if mark.get("number") is None:
-            mark = {**mark, "number": following}
-            following += 1
-        result.append(mark)
-    return result, following
+def _numbered(marks: list[dict]) -> tuple[list[dict], int]:
+    """The marks numbered 1, 2, 3... in the order they are listed, whatever numbers the browser sent: the numbers only count the marks that
+    are there (owner decision 2026-12-22), so deleting a mark renumbers the ones after it. Only a draft is numbered; a finalized entry is frozen.
+    Returns the marks and the number the next one would get.
+    shortcut: `next_mark_number` is now always the number of marks + 1; drop the column and the field in a later migration."""
+    return [{**mark, "number": position} for position, mark in enumerate(marks, start=1)], len(marks) + 1
 
 
 def _order_numbers(db: Session, ctx: TenantContext, ids: set[uuid.UUID]) -> dict[uuid.UUID, int]:
@@ -238,7 +231,7 @@ def update_entry(
     ensure_current(if_match, entry.version, "horse_journal_entry", entry.id)
     values = {field: getattr(payload, field) for field in payload.model_fields_set}
     if "marks" in values:
-        values["marks"], values["next_mark_number"] = _numbered([mark.model_dump(mode="json") for mark in values["marks"]], entry.next_mark_number)
+        values["marks"], values["next_mark_number"] = _numbered([mark.model_dump(mode="json") for mark in values["marks"]])
     if values.get("order_id") is not None:
         _check_order(db, ctx, values["order_id"])
     if "practitioner_user_id" in values:

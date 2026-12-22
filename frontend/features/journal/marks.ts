@@ -15,8 +15,6 @@ export interface EditorState {
   marks: JournalMark[];
   /** The mark whose note is being typed: its keystrokes are one undo step, not one each. */
   typing?: string | null;
-  /** The number the next new mark gets: one past the highest ever handed out in this entry (never goes down, so a deleted mark's number is not reused). */
-  next: number;
   past: JournalMark[][];
   future: JournalMark[][];
 }
@@ -28,18 +26,18 @@ export type EditorAction =
   | { type: "note"; id: string; note: string }
   | { type: "undo" }
   | { type: "redo" }
-  | { type: "load"; marks: JournalMark[]; next?: number };
+  | { type: "load"; marks: JournalMark[] };
 
-/** One past the highest number in use: the least a counter can be (the entry's own counter, from the backend, may be higher: a deleted mark's number is never reused). */
-export const afterHighest = (marks: JournalMark[]): number => Math.max(0, ...marks.map((mark) => mark.number ?? 0)) + 1;
+/** The marks of a draft are numbered 1, 2, 3... by their place, so the numbers only count the marks that are there (a deleted mark renumbers the rest). */
+const renumbered = (marks: JournalMark[]): JournalMark[] => marks.map((mark, index) => (mark.number === index + 1 ? mark : { ...mark, number: index + 1 }));
 
 /** The number to show for a mark: its own, or (for a mark from before numbers existed) its place in the entry. */
 export const numberOf = (mark: JournalMark, marks: JournalMark[]): number => mark.number ?? marks.findIndex((other) => other.id === mark.id) + 1;
 
-export const initialState = (marks: JournalMark[] = [], next = 1): EditorState => ({ marks, next: Math.max(next, afterHighest(marks)), past: [], future: [] });
+export const initialState = (marks: JournalMark[] = []): EditorState => ({ marks: renumbered(marks), past: [], future: [] });
 
-function commit(state: EditorState, marks: JournalMark[], next = state.next): EditorState {
-  return { marks, next, past: [...state.past, state.marks].slice(-HISTORY_LIMIT), future: [] };
+function commit(state: EditorState, marks: JournalMark[]): EditorState {
+  return { marks: renumbered(marks), past: [...state.past, state.marks].slice(-HISTORY_LIMIT), future: [] };
 }
 
 /** Marks change only through this reducer, so every step can be undone and redone. */
@@ -47,8 +45,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
   switch (action.type) {
     case "add": {
       if (state.marks.length >= MAX_MARKS) return state;
-      const number = action.mark.number ?? state.next;
-      return commit(state, [...state.marks, { ...action.mark, number }], Math.max(state.next, number + 1));
+      return commit(state, [...state.marks, action.mark]);
     }
     case "replace":
       return commit(
@@ -64,14 +61,14 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return state.marks.some((mark) => mark.id === action.id) ? commit(state, state.marks.filter((mark) => mark.id !== action.id)) : state;
     case "undo": {
       const previous = state.past[state.past.length - 1];
-      return previous === undefined ? state : { marks: previous, typing: null, next: state.next, past: state.past.slice(0, -1), future: [state.marks, ...state.future] };
+      return previous === undefined ? state : { marks: previous, typing: null, past: state.past.slice(0, -1), future: [state.marks, ...state.future] };
     }
     case "redo": {
       const next = state.future[0];
-      return next === undefined ? state : { marks: next, typing: null, next: state.next, past: [...state.past, state.marks], future: state.future.slice(1) };
+      return next === undefined ? state : { marks: next, typing: null, past: [...state.past, state.marks], future: state.future.slice(1) };
     }
     case "load":
-      return initialState(action.marks, Math.max(action.next ?? 1, state.next));
+      return initialState(action.marks);
   }
 }
 

@@ -195,52 +195,39 @@ def _plain(tool: str = "x", **more) -> dict:
     return {"id": str(uuid.uuid4()), "side": "left", "tool": tool, "points": [[0.5, 0.5]], **more}
 
 
-def test_marks_without_numbers_are_numbered_in_order_and_given_numbers_are_kept(client: TestClient, world):
+def test_marks_are_numbered_by_their_place_whatever_numbers_are_sent(client: TestClient, world):
     _, horse, people = world
-    entry = _create(client, horse, people["owner"], marks=[_plain(), _plain(), _plain()])
-    assert [m["number"] for m in entry["marks"]] == [1, 2, 3]
-    kept = _create(client, horse, people["owner"], marks=[_plain(number=7), _plain(), _plain(number=2)])
-    assert [m["number"] for m in kept["marks"]] == [7, 8, 2]  # the new one goes after the highest, whatever was deleted before
-
-
-def test_a_number_stays_with_its_mark_when_another_is_deleted_and_is_never_shared(client: TestClient, world):
-    _, horse, people = world
-    first, second, third = _plain(number=1), _plain(number=2), _plain(number=3)
-    entry = _create(client, horse, people["owner"], marks=[first, second, third])
-    after = client.patch(_url(horse, entry), json={"marks": [first, third]}, headers={**people["owner"], **_if_match(entry)}).json()
-    assert [m["number"] for m in after["marks"]] == [1, 3]  # mark 3 is still mark 3
-    assert client.post(_url(horse), json={"marks": [_plain(number=2), _plain(number=2)]}, headers=people["owner"]).status_code == 422
-    for bad in (0, -1, 10_000, "two"):
+    entry = _create(client, horse, people["owner"], marks=[_plain(), _plain(number=7), _plain(number=2)])
+    assert [m["number"] for m in entry["marks"]] == [1, 2, 3] and entry["next_mark_number"] == 4
+    for bad in (0, -1, 10_000, "two"):  # a number that is sent is still checked, though only the place counts
         assert client.post(_url(horse), json={"marks": [_plain(number=bad)]}, headers=people["owner"]).status_code == 422
+    assert client.post(_url(horse), json={"marks": [_plain(number=2), _plain(number=2)]}, headers=people["owner"]).status_code == 422
 
 
-def test_a_deleted_marks_number_is_never_given_to_another_mark(client: TestClient, world):
-    """Draw 1-3, delete 3, add one: it is 4, not 3 (a note saying "see mark 3" must never point at a different mark)."""
+def test_the_numbers_only_count_the_marks_that_are_there(client: TestClient, world):
+    """Draw 1-3, delete one in the middle, delete the rest, add one: the numbers always count the current marks (owner decision 2026-12-22)."""
     _, horse, people = world
     owner = people["owner"]
-    first, second, third = _plain(number=1), _plain(number=2), _plain(number=3)
+    first, second, third = _plain(), _plain(), _plain()
     entry = _create(client, horse, owner, marks=[first, second, third])
-    assert entry["next_mark_number"] == 4
+    after = client.patch(_url(horse, entry), json={"marks": [first, third]}, headers={**owner, **_if_match(entry)}).json()
+    assert [(m["id"], m["number"]) for m in after["marks"]] == [(first["id"], 1), (third["id"], 2)] and after["next_mark_number"] == 3  # the third is now mark 2
 
-    after_delete = client.patch(_url(horse, entry), json={"marks": [first, second]}, headers={**owner, **_if_match(entry)}).json()
-    assert [m["number"] for m in after_delete["marks"]] == [1, 2] and after_delete["next_mark_number"] == 4  # the counter did not go back
-
-    added = client.patch(_url(horse, after_delete), json={"marks": [first, second, _plain()]}, headers={**owner, **_if_match(after_delete)}).json()
-    assert [m["number"] for m in added["marks"]] == [1, 2, 4] and added["next_mark_number"] == 5
+    added = client.patch(_url(horse, after), json={"marks": [first, third, _plain()]}, headers={**owner, **_if_match(after)}).json()
+    assert [m["number"] for m in added["marks"]] == [1, 2, 3]
 
     emptied = client.patch(_url(horse, added), json={"marks": []}, headers={**owner, **_if_match(added)}).json()
-    assert emptied["marks"] == [] and emptied["next_mark_number"] == 5  # even with no marks left
+    assert emptied["marks"] == [] and emptied["next_mark_number"] == 1  # nothing left: the next is mark 1 again
     again = client.patch(_url(horse, emptied), json={"marks": [_plain()]}, headers={**owner, **_if_match(emptied)}).json()
-    assert [m["number"] for m in again["marks"]] == [5]
+    assert [m["number"] for m in again["marks"]] == [1]
 
 
-def test_the_counter_follows_numbers_the_browser_hands_out_and_a_save_without_marks_leaves_it(client: TestClient, world):
+def test_saving_the_same_marks_again_or_only_text_changes_nothing(client: TestClient, world):
     _, horse, people = world
     owner = people["owner"]
-    entry = _create(client, horse, owner, marks=[_plain(number=9)])
-    assert entry["next_mark_number"] == 10
+    entry = _create(client, horse, owner, marks=[_plain(), _plain()])
     texted = client.patch(_url(horse, entry), json={"body": "text only"}, headers={**owner, **_if_match(entry)}).json()
-    assert texted["next_mark_number"] == 10
+    assert [m["number"] for m in texted["marks"]] == [1, 2] and texted["next_mark_number"] == 3
     unchanged = client.patch(_url(horse, texted), json={"marks": texted["marks"]}, headers={**owner, **_if_match(texted)}).json()
     assert unchanged["version"] == texted["version"]  # the same marks again change nothing, not even the version
     assert _create(client, horse, owner)["next_mark_number"] == 1  # an entry without marks starts at 1

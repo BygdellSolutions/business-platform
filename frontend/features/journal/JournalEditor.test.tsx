@@ -137,6 +137,22 @@ describe("writing an entry", () => {
     expect(sent.body.marks.map((m) => m.thick)).toEqual([true]);
   });
 
+  it("only counts the marks that are there: delete one and the rest are renumbered, delete all and the next is mark 1", async () => {
+    mount();
+    await userEvent.click(screen.getByTestId("tool-x"));
+    tap(100, 75);
+    tap(200, 150);
+    tap(300, 225);
+    const listed = () => screen.queryAllByTestId("marks-list").flatMap((list) => [...list.querySelectorAll("li button:first-child")].map((button) => button.textContent?.trim()));
+    expect(listed()).toEqual(["1. X", "2. X", "3. X"]);
+    await userEvent.click(screen.getAllByTestId("delete-listed-mark")[0]);
+    expect(listed()).toEqual(["1. X", "2. X"]); // the old mark 2 is mark 1 now, on the picture too
+    expect(screen.getAllByTestId("mark-number").map((badge) => badge.textContent)).toEqual(["1", "2"]);
+    for (let left = 2; left > 0; left--) await userEvent.click(screen.getAllByTestId("delete-listed-mark")[0]);
+    tap(100, 75);
+    expect(listed()).toEqual(["1. X"]); // not 4
+  });
+
   it("offers no drawing tools for an entry drawn on a diagram this build lacks, and still lists its marks", () => {
     mount(entry({ diagram_version: 99, marks: [{ id: "11111111-1111-4111-8111-111111111111", number: 1, side: "left", tool: "x", points: [[0.5, 0.5]] }], next_mark_number: 2 }));
     expect(screen.getByTestId("unsupported-diagram")).toBeTruthy();
