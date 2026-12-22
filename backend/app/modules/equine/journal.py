@@ -13,6 +13,7 @@ those who may not, whatever the id). A draft changes only with the version the c
 otherwise); a finalized entry never changes through this API.
 """
 
+import hashlib
 import uuid
 from datetime import date, datetime, time, timedelta, timezone
 
@@ -25,14 +26,18 @@ from app.core import audit
 from app.core.authz import roles_required
 from app.core.db import get_db
 from app.core.entity_registry import registry
-from app.core.org_time import FALLBACK_ZONE, organization_today
+from app.core.org_time import FALLBACK_ZONE, organization_today, organization_zone
 from app.core.query import commit_and_refresh, contains_pattern, number_matches
-from app.core import history_access
+from app.core import history_access, rate_limit
 from app.core.tenant import TenantContext
 from app.core.tenant_scope import create_scoped, get_scoped_or_404, reference_error, scoped_select
 from app.core.versioning import ensure_current
 from app.models import Customer, Organization, OrganizationUser, Role, User
+from app.modules.equine import journal_pdf
 from app.modules.equine.journal_schemas import CorrectionRead, CorrectionWrite, DraftOverview, JournalCreate, JournalRead, JournalSummary, JournalUpdate
+from app.core.pdf.errors import DocumentTooLarge
+from app.core.pdf.filename import content_disposition, safe_filename
+from app.core.pdf.fonts import UnsupportedCharacters
 from app.modules.equine.models import DIAGRAM_VERSION, JOURNAL_DRAFT, JOURNAL_FINAL, Horse, HorseJournalCorrection, HorseJournalEntry, HorseJournalFollowUpDone
 
 router = APIRouter(prefix="/{horse_id}/journal", tags=["horse journal"])
@@ -314,6 +319,81 @@ def delete_draft(
     db.delete(entry)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+
+# --- the entry as a PDF ----------------------------------------------------------------------------------------------------------
+
+MAX_LISTED_CHARACTERS = 20
+
+
+def _pdf_document(db: Session, ctx: TenantContext, entry: HorseJournalEntry) -> journal_pdf.JournalPdfDocument:
+    """The finalized entry as the PDF layer wants it: strings and numbers read from this organization's records only."""
+    horse = get_scoped_or_404(db, ctx, Horse, entry.horse_id)
+    owner = get_scoped_or_404(db, ctx, Customer, horse.owner_customer_id)
+    organization = db.get(Organization, ctx.organization_id)
+    zone = organization_zone(db, ctx.organization_id)
+    read = _read(db, ctx, entry)
+    marks = tuple(
+        journal_pdf.PdfMark(number=mark.number or position, side=mark.side, tool=mark.tool, points=tuple((float(x), float(y)) for x, y in mark.points))
+        for position, mark in enumerate(read.marks, start=1)
+    )
+    return journal_pdf.JournalPdfDocument(
+        language=organization.document_language or "sv",  # an organization that has chosen none prints Swedish, as its invoice mail does
+        organization_name=organization.name,
+        number=entry.number,
+        horse_name=horse.name,
+        owner_name=owner.name,
+        visit=entry.visit_at.astimezone(zone).strftime("%Y-%m-%d %H:%M"),
+        practitioner=entry.practitioner_name,
+        follow_up_on=entry.follow_up_on.isoformat() if entry.follow_up_on else None,
+        body=entry.body,
+        diagram_version=entry.diagram_version,
+        marks=marks,
+        finalized_by=read.finalized_by_name or "-",
+        finalized_on=entry.finalized_at.astimezone(zone).strftime("%Y-%m-%d"),
+        corrections=tuple(journal_pdf.PdfCorrection(date=c.created_at.astimezone(zone).strftime("%Y-%m-%d"), author=c.created_by_name or "-", body=c.body) for c in read.corrections),
+    )
+
+
+def render_entry_pdf(db: Session, ctx: TenantContext, horse_id: uuid.UUID, entry_id: uuid.UUID) -> tuple[bytes, str]:
+    """The PDF of a FINALIZED entry of this organization and its download name. A draft has none (409): it can still change."""
+    entry = _entry_or_404(db, ctx, horse_id, entry_id)
+    if entry.status != JOURNAL_FINAL:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail={"code": "journal_entry_not_final", "message": "Only a finalized entry has a PDF"})
+    document = _pdf_document(db, ctx, entry)
+    db.commit()  # no transaction is open while rendering (this request only read)
+    try:
+        return journal_pdf.render_pdf(document), safe_filename(str(document.number), "journal-entry")
+    except UnsupportedCharacters as error:
+        listed = [{"character": f"U+{ord(char):04X}", "reason": why} for char, why in list(error.found.items())[:MAX_LISTED_CHARACTERS]]
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={
+                "code": error.code,
+                "message": "This entry contains characters the PDF renderer cannot draw correctly, so no PDF was created. This is a limitation of the renderer, not of the entry.",
+                "characters": listed,
+                "total": len(error.found),
+            },
+        ) from error
+    except (DocumentTooLarge, journal_pdf.NoPicture) as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail={"code": error.code, "message": getattr(error, "message", str(error))}) from error
+
+
+@router.get(
+    "/{entry_id}/pdf",
+    response_class=Response,
+    dependencies=[Depends(rate_limit.heavy)],
+    responses={200: {"content": {"application/pdf": {}}, "description": "The PDF of a finalized journal entry"}},
+)
+def download_pdf(horse_id: uuid.UUID, entry_id: uuid.UUID, ctx: TenantContext = Depends(journal_access), db: Session = Depends(get_db)) -> Response:
+    """The PDF of a finalized entry, made from the stored entry on each request (nothing is stored; a later correction shows on the next one)."""
+    content, filename = render_entry_pdf(db, ctx, horse_id, entry_id)
+    return Response(
+        content=content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": content_disposition(filename), "Content-Length": str(len(content)), "ETag": f'"{hashlib.sha256(content).hexdigest()}"', "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"},
+    )
 
 
 # --- the whole organization: drafts to finish and follow-ups to do, for the dashboard -------------------------------------------

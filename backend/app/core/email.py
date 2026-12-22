@@ -15,6 +15,7 @@ import base64
 import json
 import logging
 import re
+import unicodedata
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -49,6 +50,13 @@ class EmailMessage:
 # Deliberately plain: one "@", no spaces or quotes, a dot in the domain. Whether the address works is for the provider to say.
 ADDRESS = re.compile(r"^[^@\s<>\",;]+@[^@\s<>\",;]+\.[^@\s<>\",;]{2,}$")
 MAX_MESSAGE_BYTES = 5 * 1024 * 1024  # the provider's limit for a whole message; a bigger attachment is refused before it is sent
+
+
+def sender_local_part(organization_name: str) -> str:
+    """The part before the @: the organization's name as a plain lower-case address ("Umeå Häst & Rehab" -> "umea-hast-rehab")."""
+    ascii_name = unicodedata.normalize("NFKD", organization_name).encode("ascii", "ignore").decode("ascii")
+    slug = re.sub(r"[^a-z0-9]+", "-", ascii_name.lower()).strip("-")[:40].strip("-")
+    return slug or "invoices"
 
 
 def looks_like_address(value: str) -> bool:

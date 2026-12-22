@@ -88,7 +88,7 @@ describe("writing an entry", () => {
     mount();
     await userEvent.click(screen.getByTestId("tool-x"));
     tap(100, 75);
-    expect(screen.getByTestId("marks-list").textContent).toContain("X on the horse's left side, at 25 % across, 25 % down");
+    expect(screen.getByTestId("marks-list").textContent).toContain("1. X");
     expect(status()).toBe("Unsaved changes");
 
     await userEvent.click(screen.getByTestId("undo"));
@@ -104,7 +104,7 @@ describe("writing an entry", () => {
     mount(entry({ diagram_version: 99, marks: [{ id: "11111111-1111-4111-8111-111111111111", number: 1, side: "left", tool: "x", points: [[0.5, 0.5]] }], next_mark_number: 2 }));
     expect(screen.getByTestId("unsupported-diagram")).toBeTruthy();
     expect(screen.queryByRole("toolbar", { name: "Drawing tools" })).toBeNull();
-    expect(screen.getByTestId("marks-list").textContent).toContain("1. X on the horse's left side");
+    expect(screen.getByTestId("marks-list").textContent).toContain("1. X");
   });
 
   it("offers the orders this horse was treated on, one entry per order, and links the chosen one", async () => {

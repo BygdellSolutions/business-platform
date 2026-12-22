@@ -211,6 +211,38 @@ class HorseJournalCorrection(TenantOwned, Authored, Base):
     body: Mapped[str] = mapped_column(Text)
 
 
+class JournalEmail(TenantOwned, Authored, Base):
+    """One attempt to email a finalized journal entry's PDF to the horse's owner: to whom, when, by whom, and what came of it.
+
+    The practitioner's own decision, entry by entry (customers have no default access to the journal). A log, never an input: it holds
+    no entry text and no copy of the PDF, only the SHA-256 of the bytes that were attached. `status` is what the mail provider said
+    (`sent`, `queued`, `failed`; `error` is a short safe word, never the provider's text). A failed attempt is kept and counts toward
+    the organization's daily email allowance, like an invoice email.
+    """
+
+    __tablename__ = "journal_emails"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "entry_id"], ["horse_journal_entries.organization_id", "horse_journal_entries.id"],
+            ondelete="RESTRICT", name="fk_journal_emails_entry_same_organization",
+        ),
+        CheckConstraint("status IN ('sent', 'queued', 'failed')", name="ck_journal_emails_status"),
+        CheckConstraint("pdf_sha256 ~ '^[0-9a-f]{64}$'", name="ck_journal_emails_hash_shape"),
+        Index("ix_journal_emails_entry", "organization_id", "entry_id", "created_at"),
+        Index("ix_journal_emails_organization_created", "organization_id", "created_at"),
+    )
+
+    entry_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    to_email: Mapped[str] = mapped_column(String(254))
+    reply_to: Mapped[str | None] = mapped_column(String(254))
+    sender_address: Mapped[str] = mapped_column(String(254))
+    subject: Mapped[str] = mapped_column(String(200))
+    note: Mapped[str | None] = mapped_column(String(2000))
+    pdf_sha256: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(10))
+    error: Mapped[str | None] = mapped_column(String(32))
+
+
 class HorseJournalFollowUpDone(TenantOwned, Authored, Base):
     """A follow-up ticked off without a new entry. Kept beside the entry because a finalized entry never changes; it names the date
     that was ticked off, so a draft whose date is changed afterwards is open again."""

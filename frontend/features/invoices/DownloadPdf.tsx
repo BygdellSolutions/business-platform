@@ -27,11 +27,12 @@ export interface PdfFailureText {
 
 const MAX_SHOWN = 8;
 
-export function pdfFailureText(error: ApiError): PdfFailureText {
+export function pdfFailureText(error: ApiError, noun = "invoice"): PdfFailureText {
   switch (error.kind) {
     case "not_found":
-      return { text: "This invoice no longer exists, or you do not have access to it.", details: [] };
+      return { text: `This ${noun} no longer exists, or you do not have access to it.`, details: [] };
     case "conflict":
+      if (error.code === "journal_entry_not_final") return { text: "Only a finalized entry has a PDF. Reload the page to see the entry's current state.", details: [] };
       if (error.code === "invoice_not_issued") return { text: "Only an issued invoice has a PDF. Reload the page to see the invoice's current state.", details: [] };
       return { text: error.message, details: [] };
     case "validation":
@@ -68,7 +69,7 @@ function saveFile(file: DownloadedFile) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-export function DownloadPdf({ invoice, path, label = "Download PDF", tonal = false }: { invoice: Pick<Invoice, "id" | "status">; path?: string; label?: string; /** The invoice's own action row: drawn like the buttons beside it. */ tonal?: boolean }) {
+export function DownloadPdf({ invoice, path, label = "Download PDF", tonal = false, noun }: { invoice: Pick<Invoice, "id" | "status">; path?: string; label?: string; /** What is downloaded, for the failure messages ("entry"); an invoice by default. */ noun?: string; /** The invoice's own action row: drawn like the buttons beside it. */ tonal?: boolean }) {
   const orgId = useOrgId();
   const [preparing, setPreparing] = useState(false);
   const [failure, setFailure] = useState<PdfFailureText | null>(null);
@@ -95,7 +96,7 @@ export function DownloadPdf({ invoice, path, label = "Download PDF", tonal = fal
         saveFile(result.data);
         setDone(result.data.filename);
       } else {
-        setFailure(pdfFailureText(result.error));
+        setFailure(pdfFailureText(result.error, noun));
       }
     } catch {
       // Only a cancelled request throws (the screen was left): there is nobody to tell.

@@ -35,9 +35,10 @@ from app.modules.invoicing import service as invoices
 from app.modules.invoicing.models import CreditNotePdf, Invoice, InvoicePdf, InvoiceStatus
 from app.modules.invoicing.pdf import render
 from app.modules.invoicing.pdf.build import document_from_credit_note, document_from_invoice, document_from_reminder
-from app.modules.invoicing.pdf.document import DocumentTooLarge, source_sha256
-from app.modules.invoicing.pdf.filename import safe_filename
-from app.modules.invoicing.pdf.fonts import UnsupportedCharacters
+from app.core.pdf.errors import DocumentTooLarge
+from app.core.pdf.filename import safe_filename
+from app.core.pdf.fonts import UnsupportedCharacters
+from app.modules.invoicing.pdf.document import source_sha256
 
 logger = logging.getLogger("app.invoicing.pdf")
 MAX_LISTED_CHARACTERS = 20

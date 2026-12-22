@@ -32,8 +32,9 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 from reportlab.platypus import Image, KeepTogether, LongTable, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from app.modules.invoicing.pdf import fonts as font_layer
-from app.modules.invoicing.pdf.document import DocumentTooLarge, PdfDocument, PdfField, PdfParty, check_bounds, iter_strings
+from app.core.pdf import fonts as font_layer
+from app.core.pdf.errors import DocumentTooLarge
+from app.modules.invoicing.pdf.document import PdfDocument, PdfField, PdfParty, check_bounds, iter_strings
 from app.modules.invoicing.pdf.format import money, trimmed
 from app.modules.invoicing.pdf.labels import decimal_separator, labels
 
