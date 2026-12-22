@@ -85,7 +85,7 @@ def _facts(db: Session, ctx: TenantContext, horse_id: uuid.UUID, entry_id: uuid.
 
 
 def default_subject(facts: _Facts) -> str:
-    number, horse = facts.entry.number, facts.horse.name
+    number, horse = facts.entry.horse_number, facts.horse.name
     return f"Journalanteckning nr {number} för {horse}" if facts.language == "sv" else f"Journal entry no. {number} for {horse}"
 
 
@@ -97,9 +97,9 @@ def compose(facts: _Facts, *, visit: date, note: str | None, subject: str | None
     lines = [
         "Hej," if sv else "Hello,",
         "",
-        (f"Här kommer journalanteckning nr {facts.entry.number} för {horse} från besöket den {visit.isoformat()}, från {organization}.")
+        (f"Här kommer journalanteckning nr {facts.entry.horse_number} för {horse} från besöket den {visit.isoformat()}, från {organization}.")
         if sv
-        else (f"Here is journal entry no. {facts.entry.number} for {horse} from the visit on {visit.isoformat()}, from {organization}."),
+        else (f"Here is journal entry no. {facts.entry.horse_number} for {horse} from the visit on {visit.isoformat()}, from {organization}."),
     ]
     if note:
         lines += ["", note]

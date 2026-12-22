@@ -560,8 +560,8 @@ def _bulk_entries(db: Session, org, horse, count: int, *, by: str = "Tina Therap
     """`count` finished-looking drafts for one horse, one visit a day backwards from today, made in a single statement (the database numbers them)."""
     db.execute(
         text(
-            "INSERT INTO horse_journal_entries (organization_id, horse_id, visit_at, practitioner_name, body, status, marks, version, diagram_version, next_mark_number) "
-            "SELECT :org, :horse, now() - make_interval(days => g), :by, 'Visit ' || g || ' ' || repeat('treated the shoulder. ', 20), 'draft', '[]'::jsonb, 1, 2, 1 "
+            "INSERT INTO horse_journal_entries (organization_id, horse_id, horse_number, visit_at, practitioner_name, body, status, marks, version, diagram_version, next_mark_number) "
+            "SELECT :org, :horse, g + (SELECT coalesce(max(horse_number), 0) FROM horse_journal_entries WHERE horse_id = :horse), now() - make_interval(days => g), :by, 'Visit ' || g || ' ' || repeat('treated the shoulder. ', 20), 'draft', '[]'::jsonb, 1, 2, 1 "
             "FROM generate_series(1, :count) AS g"
         ),
         {"org": org.id, "horse": horse.id, "by": by, "count": count},

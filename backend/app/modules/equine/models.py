@@ -161,6 +161,8 @@ class HorseJournalEntry(TenantOwned, Numbered, Authored, Base):
         ),
         UniqueConstraint("organization_id", "id", name="uq_horse_journal_entries_organization_id_id"),
         UniqueConstraint("organization_id", "number", name="uq_horse_journal_entries_organization_number"),
+        UniqueConstraint("organization_id", "horse_id", "horse_number", name="uq_horse_journal_entries_horse_number"),
+        CheckConstraint("horse_number >= 1", name="ck_horse_journal_entries_horse_number"),
         CheckConstraint("status IN ('draft', 'final')", name="ck_horse_journal_entries_status"),
         CheckConstraint("(status = 'final') = (finalized_at IS NOT NULL AND finalized_by IS NOT NULL)", name="ck_horse_journal_entries_final_stamped"),
         CheckConstraint(f"length(body) <= {JOURNAL_MAX_BODY}", name="ck_horse_journal_entries_body_length"),
@@ -172,6 +174,9 @@ class HorseJournalEntry(TenantOwned, Numbered, Authored, Base):
     )
 
     horse_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    # The entry's number for ITS HORSE (1 = the first entry for that horse): what people see, on screen, in the PDF and in the mail. `number`
+    # above is the organization-wide record number and is not shown. Assigned once, when the entry is created (see journal.create_entry).
+    horse_number: Mapped[int] = mapped_column(Integer)
     visit_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # when the visit took place (not when it was written down)
     # Who did the work: a member of the organization chosen from a list (like the person who performed a service on an order), and
     # their name as it was then (a member who leaves or is renamed does not change an old entry). NULL only for entries that
