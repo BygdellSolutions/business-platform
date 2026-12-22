@@ -45,8 +45,8 @@ test("an entry is drawn, written, saved, reloaded, finalized and corrected", asy
   await expect(page.getByTestId("marks-list").locator("li")).toHaveCount(2);
   // each mark carries a number on the picture and in the list, so the text can refer to "mark 2"
   await expect(page.getByTestId("diagram-left").getByTestId("mark-number")).toHaveText(["1", "2"]);
-  await expect(page.getByTestId("marks-list").locator("li").first()).toContainText("1. X on the horse's left side");
-  await expect(page.getByTestId("marks-list").locator("li").nth(1)).toContainText("2. Arrow on the horse's left side");
+  await expect(page.getByTestId("marks-list").locator("li").first()).toContainText("1. X");
+  await expect(page.getByTestId("marks-list").locator("li").nth(1)).toContainText("2. Arrow");
 
   await page.getByLabel("Follow-up date (optional)").fill("2026-11-12");
   await page.getByLabel(/Observations/).fill("Stiff left shoulder.\nTreated with massage; better afterwards.");

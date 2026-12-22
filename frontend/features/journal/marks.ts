@@ -101,9 +101,5 @@ export function newMark(tool: MarkTool, side: MarkSide, points: number[][]): Jou
 
 export const length = (mark: JournalMark): number => (mark.points.length < 2 ? 0 : Math.hypot(mark.points[1][0] - mark.points[0][0], mark.points[1][1] - mark.points[0][1]));
 
-/** The text alternative of a mark, for screen readers and the marks list: what it is and where on the diagram. */
-export function describe(mark: JournalMark): string {
-  const spot = ([x, y]: number[]) => `${Math.round(x * 100)} % across, ${Math.round(y * 100)} % down`;
-  const where = mark.points.length === 1 ? `at ${spot(mark.points[0])}` : `from ${spot(mark.points[0])} to ${spot(mark.points[1])}`;
-  return `${TOOL_LABELS[mark.tool]} on the horse's ${mark.side} side, ${where}`;
-}
+/** What a mark is, for the marks list. The side is the list's heading and the place is on the picture, so neither is repeated. */
+export const describe = (mark: JournalMark): string => TOOL_LABELS[mark.tool];

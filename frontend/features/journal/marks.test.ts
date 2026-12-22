@@ -109,12 +109,12 @@ suite("mark geometry", () => {
     expect(length(stuck)).toBeCloseTo(length(arrow));
   });
 
-  it("makes marks inside the diagram with the right number of points and describes them in words", () => {
+  it("makes marks inside the diagram with the right number of points and names them", () => {
     const outside = newMark("x", "right", [[1.4, -0.2]]);
     expect(outside.points).toEqual([[1, 0]]);
     expect(outside.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(POINTS_OF).toEqual({ line: 2, arrow: 2, x: 1, o: 1 });
-    expect(describe(mark("a", { side: "right", tool: "o", points: [[0.25, 0.75]] }))).toBe("O on the horse's right side, at 25 % across, 75 % down");
-    expect(describe(mark("a", { tool: "arrow", points: [[0, 0], [1, 1]] }))).toBe("Arrow on the horse's left side, from 0 % across, 0 % down to 100 % across, 100 % down");
+    expect(describe(mark("a", { side: "right", tool: "o", points: [[0.25, 0.75]] }))).toBe("O");
+    expect(describe(mark("a", { tool: "arrow", points: [[0, 0], [1, 1]] }))).toBe("Arrow");
   });
 });

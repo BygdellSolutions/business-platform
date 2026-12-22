@@ -114,7 +114,7 @@ export default async function Dashboard({
           )}
           {journal !== null && (
             <SummaryCard
-              title="Follow-ups due"
+              title="Journal follow-ups due"
               count={journal.follow_ups_due}
               href={`${base}/follow-ups`}
               note="Horses whose follow-up date is today or has passed."
@@ -135,7 +135,8 @@ export default async function Dashboard({
           <SummaryCard
             title="Returns to handle"
             count={invoicing.returns_open}
-            href={`${base}/invoices?returns=${invoicing.returns_follow_up_due > 0 ? "follow_up_due" : "open"}`}
+            // The count is every open return, so the link lists every open return (the follow-up-due filter showed fewer).
+            href={`${base}/invoices?returns=open`}
             note={
               invoicing.returns_follow_up_due > 0
                 ? `${invoicing.returns_follow_up_due} to follow up today or earlier.`
