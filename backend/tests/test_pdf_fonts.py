@@ -6,7 +6,7 @@ import shutil
 import pytest
 from reportlab.pdfbase import pdfmetrics
 
-from app.modules.invoicing.pdf import fonts as font_layer
+from app.core.pdf import fonts as font_layer
 from tests.pdf_support import document, drawn_fonts
 from app.modules.invoicing.pdf.render import render_pdf
 
@@ -36,7 +36,7 @@ def test_the_pinned_list_is_exactly_the_font_files_in_the_package():
 
 
 def test_the_fonts_live_inside_the_package_not_in_the_system():
-    package = FONT_DIR.parents[3]  # .../app
+    package = FONT_DIR.parents[2]  # .../app
     assert package.name == "app" and package in FONT_DIR.parents
 
 
@@ -80,7 +80,7 @@ def test_every_font_has_provenance_and_a_retained_license_notice():
 
 
 def test_ttf_files_are_stored_as_binary_by_git():
-    attributes = (FONT_DIR.parents[4].parent / ".gitattributes").read_text(encoding="utf-8")
+    attributes = (FONT_DIR.parents[3].parent / ".gitattributes").read_text(encoding="utf-8")
     assert "*.ttf binary" in attributes
 
 

@@ -7,8 +7,8 @@ from pathlib import Path
 
 from conftest import BACKEND_DIR, BACKEND_ENV, ROOT, container, docker, inspect
 
-FONT_DIR = BACKEND_DIR / "app" / "modules" / "invoicing" / "pdf" / "fonts"
-FONTS_IN_IMAGE = "/app/app/modules/invoicing/pdf/fonts"
+FONT_DIR = BACKEND_DIR / "app" / "core" / "pdf" / "fonts"
+FONTS_IN_IMAGE = "/app/app/core/pdf/fonts"
 
 
 def run_python(image: str, code: str, env: dict[str, str] | None = None) -> str:

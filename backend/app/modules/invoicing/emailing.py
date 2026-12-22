@@ -15,8 +15,6 @@ live customer or organization records say today.
 """
 
 import hashlib
-import re
-import unicodedata
 import uuid
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -29,6 +27,7 @@ from typing import Annotated
 
 from app.core import audit, clock, message_templates, rate_limit
 from app.core import email as mail
+from app.core.email import sender_local_part  # noqa: F401 - shared with receipts and journal entries
 from app.core.authz import roles_required
 from app.core.config import settings
 from app.core.db import get_db
@@ -42,7 +41,7 @@ from app.modules.invoicing import sent as sent_mod
 from app.modules.invoicing.models import Invoice, InvoiceEmail, InvoiceReminderPdf, InvoiceStatus
 from app.modules.invoicing.pdf import render
 from app.modules.invoicing.pdf import service as pdf_service
-from app.modules.invoicing.pdf.filename import content_disposition, safe_filename
+from app.core.pdf.filename import content_disposition, safe_filename
 from app.schemas.money import MoneyIn, MoneyOut
 from app.schemas.organization import MAX_REMINDER_FEE
 
@@ -97,13 +96,6 @@ class InvoiceEmailRead(BaseModel):
     reminder_due_date: date | None = None
     reminder_fee: MoneyOut | None = None
     has_pdf: bool = False  # a reminder's own PDF is kept and can be downloaded
-
-
-def sender_local_part(organization_name: str) -> str:
-    """The part before the @: the organization's name as a plain lower-case address ("Umeå Häst & Rehab" -> "umea-hast-rehab")."""
-    ascii_name = unicodedata.normalize("NFKD", organization_name).encode("ascii", "ignore").decode("ascii")
-    slug = re.sub(r"[^a-z0-9]+", "-", ascii_name.lower()).strip("-")[:40].strip("-")
-    return slug or "invoices"
 
 
 def _money(amount: Decimal, currency: str, language: str) -> str:

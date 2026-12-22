@@ -58,7 +58,7 @@ describe("a production build is self-contained and reproducible", () => {
   });
 
   it("the bundled UI fonts are byte-identical to the pinned fonts of the PDF renderer, and carry their license", () => {
-    const sums = readFileSync(path.join(ROOT, "..", "backend/app/modules/invoicing/pdf/fonts/SHA256SUMS"), "utf8");
+    const sums = readFileSync(path.join(ROOT, "..", "backend/app/core/pdf/fonts/SHA256SUMS"), "utf8");
     for (const name of ["NotoSans-Regular.ttf", "NotoSans-Bold.ttf"]) {
       const digest = createHash("sha256").update(readFileSync(path.join(ROOT, "app/fonts", name))).digest("hex");
       expect(sums).toContain(`${digest} *${name}`);

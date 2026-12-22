@@ -21,10 +21,10 @@ from app.models import Customer, Role
 from app.modules.invoicing import credits, delivery, emailing, filters, payments, receipt_emailing, receipts, returns, service
 from app.modules.invoicing import sent as sent_mod  # (the list has a parameter called `sent`)
 from app.modules.invoicing.pdf import service as pdf_service
-from app.modules.invoicing.pdf.document import DocumentTooLarge
-from app.modules.invoicing.pdf.fonts import UnsupportedCharacters
+from app.core.pdf.errors import DocumentTooLarge
+from app.core.pdf.fonts import UnsupportedCharacters
 from app.modules.invoicing.pdf.service import StoredPdf
-from app.modules.invoicing.pdf.filename import content_disposition
+from app.core.pdf.filename import content_disposition
 from app.modules.invoicing.models import OPEN_RETURN_STATES, Invoice, InvoiceLine, InvoicePayment, InvoiceReturn, InvoiceStatus, InvoiceTransaction
 from app.modules.invoicing.schemas import (
     InvoiceForOrder,

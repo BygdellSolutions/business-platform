@@ -19,26 +19,14 @@ import unicodedata
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.core.pdf.errors import DocumentTooLarge, PdfError  # noqa: F401 - shared with every PDF layer; re-exported for the invoice code and its tests
+
 # Pre-render resource bounds, based on input size. They protect the service from a pathological
 # invoice; they are not a business rule, and nothing here limits pages or truncates text: long
 # legitimate text paginates.
 MAX_LINES = 2_000
 MAX_FIELD_ENTRIES = 20_000  # custom-field snapshot values across the whole document
 MAX_TOTAL_TEXT_CHARS = 1_000_000  # all text of the document together
-
-
-class PdfError(Exception):
-    """Base of what the PDF layer refuses, with a machine-readable code."""
-
-    code = "pdf_error"
-
-
-class DocumentTooLarge(PdfError):
-    code = "document_too_large"
-
-    def __init__(self, message: str):
-        super().__init__(message)
-        self.message = message
 
 
 class Frozen(BaseModel):

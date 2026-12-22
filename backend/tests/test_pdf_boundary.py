@@ -1,7 +1,8 @@
 """The rendering layer is a pure presentation layer: no database, no domain code, no financial arithmetic.
 
-The rendering layer is `document.py`, `format.py`, `fonts.py`, `render.py`, `build.py` and `filename.py`
-under `app/modules/invoicing/pdf/`. Only `service.py` (which reads the stored invoice and stores the
+The rendering layer is `document.py`, `format.py`, `labels.py`, `render.py` and `build.py` under
+`app/modules/invoicing/pdf/`, plus the PDF parts every module shares (`fonts.py`, `filename.py`, `errors.py` in `app/core/pdf/`, held to the same
+rules). Only `service.py` (which reads the stored invoice and stores the
 artifact) may touch the database. The rules are enforced on the syntax tree, and the checker itself is
 tested against samples that break each rule, so it cannot silently stop checking.
 """
@@ -13,7 +14,10 @@ from pathlib import Path
 import pytest
 
 PDF = Path(__file__).resolve().parents[1] / "app" / "modules" / "invoicing" / "pdf"
-RENDERING_LAYER = ["document.py", "format.py", "fonts.py", "render.py", "build.py", "filename.py", "labels.py"]
+SHARED = Path(__file__).resolve().parents[1] / "app" / "core" / "pdf"
+RENDERING_LAYER = ["document.py", "format.py", "render.py", "build.py", "labels.py"]
+SHARED_LAYER = ["fonts.py", "filename.py", "errors.py"]
+ALLOWED_IMPORTS = ("app.core.pdf",)  # the shared PDF layer is the one part of app.core a rendering file may use: it is pure too (tested below)
 
 FORBIDDEN_IMPORTS = (
     "sqlalchemy", "alembic", "psycopg", "fastapi", "starlette",
@@ -49,7 +53,7 @@ def violations(source: str) -> list[str]:
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             names = [alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module or "", *[f"{node.module}.{alias.name}" for alias in node.names]]
             for name in names:
-                if any(name == bad or name.startswith(bad + ".") for bad in FORBIDDEN_IMPORTS):
+                if any(name == bad or name.startswith(bad + ".") for bad in FORBIDDEN_IMPORTS) and not any(name == ok or name.startswith(ok + ".") for ok in ALLOWED_IMPORTS):
                     problems.append(f"import {name}")
         elif isinstance(node, ast.Call):
             called = node.func.id if isinstance(node.func, ast.Name) else node.func.attr if isinstance(node.func, ast.Attribute) and node.func.attr in {"Decimal", "Fraction"} else ""
@@ -71,9 +75,9 @@ def violations(source: str) -> list[str]:
     return sorted(set(problems))
 
 
-@pytest.mark.parametrize("name", RENDERING_LAYER)
-def test_the_rendering_layer_has_no_database_domain_number_or_network_dependency(name):
-    assert violations((PDF / name).read_text(encoding="utf-8")) == []
+@pytest.mark.parametrize("path", [PDF / name for name in RENDERING_LAYER] + [SHARED / name for name in SHARED_LAYER], ids=lambda path: path.name)
+def test_the_rendering_layer_has_no_database_domain_number_or_network_dependency(path):
+    assert violations(path.read_text(encoding="utf-8")) == []
 
 
 def test_the_rendering_layer_is_the_whole_package_except_the_service():
@@ -81,11 +85,15 @@ def test_the_rendering_layer_is_the_whole_package_except_the_service():
     assert present == set(RENDERING_LAYER) | {"service.py"}
 
 
+def test_the_shared_pdf_layer_is_exactly_the_fonts_the_filename_and_the_errors():
+    assert {path.name for path in SHARED.glob("*.py")} - {"__init__.py"} == set(SHARED_LAYER)
+
+
 def test_the_service_is_the_only_file_that_touches_the_database():
     service = (PDF / "service.py").read_text(encoding="utf-8")
     assert "sqlalchemy" in service
-    for name in RENDERING_LAYER:
-        assert "sqlalchemy" not in (PDF / name).read_text(encoding="utf-8")
+    for path in [PDF / name for name in RENDERING_LAYER] + [SHARED / name for name in SHARED_LAYER]:
+        assert "sqlalchemy" not in path.read_text(encoding="utf-8")
 
 
 def test_the_renderer_signature_takes_a_document_only():
@@ -129,6 +137,11 @@ BAD_SAMPLES = {
 @pytest.mark.parametrize("expected", list(BAD_SAMPLES))
 def test_the_checker_catches_each_kind_of_violation(expected):
     assert any(found == expected or found.startswith(expected + ".") for found in violations(BAD_SAMPLES[expected])), expected
+
+
+def test_the_checker_accepts_the_shared_pdf_layer_but_no_other_app_core_module():
+    assert violations("from app.core.pdf import fonts as font_layer\nfrom app.core.pdf.errors import DocumentTooLarge\n") == []
+    assert violations("from app.core.pdfish import x\n") == ["import app.core.pdfish", "import app.core.pdfish.x"]
 
 
 def test_the_checker_accepts_building_lists_and_text_from_figures():

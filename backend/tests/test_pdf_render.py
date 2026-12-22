@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
-from app.modules.invoicing.pdf import fonts as font_layer
+from app.core.pdf import fonts as font_layer
 from app.modules.invoicing.pdf import render as render_module
 from app.modules.invoicing.pdf.document import DocumentTooLarge, MAX_FIELD_ENTRIES, MAX_LINES, MAX_TOTAL_TEXT_CHARS, PdfSource, PdfVatRow, check_bounds, clean_text
 from app.modules.invoicing.pdf.render import TEMPLATE_VERSION, render_pdf, renderer_identity
@@ -485,8 +485,9 @@ def test_the_font_layer_refuses_unsupported_characters_by_itself_not_only_throug
 
 # The layout code as of TEMPLATE_VERSION. A download serves the stored PDF of the CURRENT template version, so a
 # change to what is printed without a new version would leave earlier downloads looking old. When this fails: bump
-# TEMPLATE_VERSION in render.py, then update both values here.
-PINNED_TEMPLATE = (24, "33489c21ddab525a2cdfe56aa9b96dc72d7d95f19154c36d95cdeabcb32eca05")
+# TEMPLATE_VERSION in render.py, then update both values here. (Re-pinned without a new version on 2026-12-22: the fonts, the filename helper and the errors moved to
+# app/core/pdf, only imports changed, and the same invoice rendered byte for byte the same before and after.)
+PINNED_TEMPLATE = (24, "e9f1902b818b2bf2ff4fd49a2981cc85efbf3b8f3b072bf569e6ab4ca9dec7b0")
 
 
 def test_a_change_to_the_printed_layout_comes_with_a_new_template_version():
