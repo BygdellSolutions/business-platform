@@ -187,8 +187,8 @@ class Picture(Flowable):
         page.setStrokeColor(MARK_COLOR)
         page.setLineCap(1)
         page.setLineJoin(1)
-        page.setLineWidth(3 * k)
         for mark in self.marks:
+            page.setLineWidth(3 * k)  # per mark: the previous mark's badge left the pen thin
             (x1, y1) = point(*mark.points[0])
             size = 9 * k
             if mark.tool in ("line", "arrow"):

@@ -217,6 +217,24 @@ def test_a_mark_is_placed_at_its_fraction_of_the_picture_measured_from_the_top_l
     assert not [args for name, args in _drawn("left", mark)[1] if name == "scale"]
 
 
+def test_every_mark_is_drawn_with_the_same_stroke_whatever_was_drawn_before_it():
+    class Pen(_Recorder):
+        width = None
+
+        def setLineWidth(self, width):
+            self.width = width
+
+        def line(self, *args):
+            self.calls.append(("line", self.width))
+
+    marks = [journal_pdf.PdfMark(number=n, side="left", tool="x", points=((0.2 * n, 0.5),)) for n in (1, 2, 3)]
+    picture = journal_pdf.Picture("horse-v2.png", 1000, 711, "left", marks, journal_pdf._Printer(journal_pdf.font_layer.load()))
+    picture.canv = Pen()
+    picture.draw()
+    widths = [width for name, width in picture.canv.calls if name == "line"]
+    assert len(widths) == 6 and widths == pytest.approx([3 * picture.width / 400] * 6)  # the first mark's badge must not thin the second mark's cross
+
+
 def test_a_line_runs_between_its_two_points_and_an_arrow_ends_in_a_head():
     line = journal_pdf.PdfMark(number=1, side="left", tool="line", points=((0.25, 0.5), (0.75, 0.5)))
     picture, calls = _drawn("left", line)
