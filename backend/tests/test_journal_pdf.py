@@ -55,7 +55,7 @@ def world(db_session: Session):
 
 def test_a_finalized_entry_downloads_as_a_pdf_with_everything_on_it(client: TestClient, world):
     _, horse, people = world
-    entry = _entry(client, horse, people["owner"], body="Stiff left shoulder.\nRelaxed after treatment.", marks=[LEFT, RIGHT], follow_up_on="2027-01-15", visit_at="2026-12-20T13:30:00Z")
+    entry = _entry(client, horse, people["owner"], body="Stiff left shoulder.\nRelaxed after treatment.", marks=[LEFT, RIGHT], follow_up_on="2027-01-15", visit_at="2026-12-20T23:30:00Z")
     assert client.post(_url(horse, entry, "/corrections"), json={"body": "Also checked the hind leg."}, headers=people["owner"]).status_code == 201
 
     response = client.get(_url(horse, entry, "/pdf"), headers=people["employee"])  # any journal role may download
@@ -66,7 +66,7 @@ def test_a_finalized_entry_downloads_as_a_pdf_with_everything_on_it(client: Test
     text = pdf_text(response.content)
     for expected in ("Fredrik Horse Therapy", "Kalle", "Anna Andersson", "Owner Person", "Stiff left shoulder.", "Relaxed after treatment.", "2027-01-15", "Also checked the hind leg."):
         assert expected in text, expected
-    assert "2026-12-20 14:30" in text  # the visit in the organization's time zone (Stockholm is an hour ahead in winter)
+    assert "2026-12-21" in text and "2026-12-20" not in text and "00:30" not in text  # the visit's DATE only, the day in the organization's time zone (23:30 UTC is already the 21st in Stockholm)
     assert "Left side" in text and "Right side" in text
     assert "1. O" in text and "2. Arrow" in text  # no coordinates, as in the browser's list
     assert "across" not in text

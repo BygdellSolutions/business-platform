@@ -348,7 +348,7 @@ def _pdf_document(db: Session, ctx: TenantContext, entry: HorseJournalEntry) -> 
         number=entry.horse_number,
         horse_name=horse.name,
         owner_name=owner.name,
-        visit=entry.visit_at.astimezone(zone).strftime("%Y-%m-%d %H:%M"),
+        visit=entry.visit_at.astimezone(zone).strftime("%Y-%m-%d"),  # the date only, as the owner wants it; the day in the organization's time zone
         practitioner=entry.practitioner_name,
         follow_up_on=entry.follow_up_on.isoformat() if entry.follow_up_on else None,
         body=entry.body,

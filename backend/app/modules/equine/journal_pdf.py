@@ -78,7 +78,7 @@ class JournalPdfDocument:
     number: int
     horse_name: str
     owner_name: str
-    visit: str  # already formatted, in the organization's time zone
+    visit: str  # the visit's date, already formatted, in the organization's time zone
     practitioner: str
     follow_up_on: str | None
     body: str
