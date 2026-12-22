@@ -84,13 +84,13 @@ describe("a finalized entry", () => {
   });
 
   it("offers the PDF of a finalized entry, asked for from the entry's own address", async () => {
-    vi.mocked(apiDownloadPdf).mockResolvedValue({ ok: true, status: 200, data: { blob: new Blob(["%PDF-"], { type: "application/pdf" }), filename: "journal-entry-12.pdf" } });
+    vi.mocked(apiDownloadPdf).mockResolvedValue({ ok: true, status: 200, data: { blob: new Blob(["%PDF-"], { type: "application/pdf" }), filename: "Journal entry no. 12 - Kalle.pdf" } });
     vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:test/1", revokeObjectURL: () => undefined }));
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
     mount(entry());
     await userEvent.click(screen.getByRole("button", { name: "Download PDF" }));
     expect(vi.mocked(apiDownloadPdf).mock.calls[0].slice(0, 2)).toEqual([ORG, `/horses/${HORSE}/journal/${ENTRY}/pdf`]);
-    expect((await screen.findByTestId("pdf-done")).textContent).toContain("journal-entry-12.pdf");
+    expect((await screen.findByTestId("pdf-done")).textContent).toContain("Journal entry no. 12 - Kalle.pdf");
   });
 
   it("offers no PDF and no sending for a draft, and sending for a finalized entry", () => {
@@ -100,6 +100,15 @@ describe("a finalized entry", () => {
     unmount();
     mount(entry());
     expect(screen.getByRole("button", { name: "Send to owner" })).toBeTruthy();
+  });
+
+  it("opens the send form below the entry, as its own box, when Send to owner is pressed", async () => {
+    vi.mocked(apiFetch).mockImplementation((async (_org: string, path: string) => ({ ok: true, status: 200, data: path.endsWith("/email-draft") ? { to: "anna@example.test", subject: "S", owner_name: "Anna Andersson" } : [] })) as never);
+    mount(entry());
+    expect(screen.queryByTestId("send-to-owner")).toBeNull();
+    await userEvent.click(screen.getByTestId("open-send-to-owner"));
+    expect(await screen.findByRole("heading", { name: "Send this entry to Anna Andersson" })).toBeTruthy();
+    expect(screen.getByTestId("entry-visit").closest(".panel")).not.toBe(screen.getByTestId("send-to-owner")); // not inside the facts box
   });
 
   it("says plainly that a draft someone else is writing is not finalized", () => {

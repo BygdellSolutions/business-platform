@@ -10,7 +10,7 @@ On a finalized journal entry, a member can download it as a PDF and email that P
 
 - Scope is ONE entry (a visit), not a horse's whole journal.
 - Only FINALIZED entries. A draft has no PDF and cannot be sent.
-- The recipient is the horse's OWNER customer. The form starts with that customer's email and the address is editable before sending. (The stable customer is not offered.)
+- The recipient is the horse's OWNER customer. The form shows that customer's email and it CANNOT be changed (owner decision 2026-12-22; the request carries no address, an owner with none gets 409 `owner_has_no_email`). (The stable customer is not offered.)
 - The PDF is made fresh on each request, not stored. Corrections added later therefore appear on the next download.
 - The 2026-10-14 rule STANDS: customers have no default access to the journal, and owning a horse confers none. A send is the practitioner's own active decision, made per entry when they judge the owner should have it. Nothing is sent automatically, in bulk or on a schedule, and the owner gets one PDF, no login and no read access. The log records who decided and when.
 

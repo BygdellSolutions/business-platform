@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { useOrgId } from "@/components/shell/org-context";
-import { Button } from "@/components/ui/Button";
+import { Button, ButtonIcon, ICONS } from "@/components/ui/Button";
 import { ErrorSummary } from "@/components/ui/ErrorSummary";
 import { TextAreaField } from "@/components/ui/Field";
 import { apiFetch } from "@/lib/api/client";
@@ -26,6 +26,7 @@ export function JournalEntryView({ entry, timeZone }: { entry: JournalEntry; tim
   const router = useRouter();
   const { pending, error, run } = useMutation();
   const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
   const problems = problemsFrom(error, ["body"] as const);
 
   async function addCorrection(event: FormEvent) {
@@ -38,7 +39,8 @@ export function JournalEntryView({ entry, timeZone }: { entry: JournalEntry; tim
 
   return (
     <div className="flex max-w-3xl flex-col gap-4" data-testid="journal-entry">
-      <div className="panel flex flex-col gap-1 text-sm">
+      <div className="panel flex flex-col gap-3 text-sm sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex flex-col gap-1">
         <p data-testid="entry-visit">
           <strong>Visit:</strong> {formatDay(entry.visit_at, timeZone)} · <strong>Practitioner:</strong> {entry.practitioner_name}
         </p>
@@ -70,9 +72,18 @@ export function JournalEntryView({ entry, timeZone }: { entry: JournalEntry; tim
             Not finalized yet.
           </p>
         )}
-        {entry.status === "final" && (<DownloadPdf invoice={{ id: entry.id, status: "issued" }} path={`/horses/${entry.horse_id}/journal/${entry.id}/pdf`} label="Download PDF" noun="entry" />)}
-        {entry.status === "final" && <SendToOwnerPanel horseId={entry.horse_id} entryId={entry.id} timeZone={timeZone} />}
+        </div>
+        {entry.status === "final" && (
+          <div className="flex flex-wrap items-start gap-2 sm:justify-end">
+            <DownloadPdf invoice={{ id: entry.id, status: "issued" }} path={`/horses/${entry.horse_id}/journal/${entry.id}/pdf`} label="Download PDF" noun="entry" tonal />
+            <Button type="button" variant="tonal" aria-expanded={sending} onClick={() => setSending((open) => !open)} data-testid="open-send-to-owner">
+              <ButtonIcon path={ICONS.mail} />
+              Send to owner
+            </Button>
+          </div>
+        )}
       </div>
+      {entry.status === "final" && sending && <SendToOwnerPanel horseId={entry.horse_id} entryId={entry.id} timeZone={timeZone} />}
 
       <div className="panel flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Diagram</h2>

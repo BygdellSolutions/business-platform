@@ -21,7 +21,7 @@ from tests.pdf_support import pdf_text
 from tests.test_invoice_email import FakeProvider
 from tests.test_journal_pdf import LEFT, _entry, _person, _url
 
-GOOD = {"to": "anna@example.test", "note": "Ring om hon haltar igen."}
+GOOD = {"note": "Ring om hon haltar igen."}
 
 
 @pytest.fixture(autouse=True)
@@ -61,7 +61,7 @@ def test_the_pdf_goes_as_an_attachment_from_the_organization_without_the_journal
     assert body["from"] == {"address": "kalle-hastterapi@journal.bygdell.solutions", "name": "Kalle Hästterapi"}
     assert body["to"] == ["anna@example.test"] and body["subject"] == f"Journalanteckning nr {entry['number']} för Kalle"
     [attachment] = body["attachments"]
-    assert attachment["type"] == "application/pdf" and attachment["filename"] == f"journal-entry-{entry['number']}.pdf"
+    assert attachment["type"] == "application/pdf" and attachment["filename"] == f"Journalanteckning nr {entry['number']} - Kalle.pdf"
     pdf = base64.b64decode(attachment["content"])
     assert "Stel i vänster bog." in pdf_text(pdf) and "Kalle" in pdf_text(pdf)  # the journal text is in the PDF ...
     text = body["text"]
@@ -112,13 +112,13 @@ def test_the_log_lists_every_attempt_newest_first(client: TestClient, db_session
     org, horse, people = world
     entry = _final(client, horse, people)
     FakeProvider(monkeypatch)
-    _send(client, horse, entry, people["owner"], {"to": "first@example.test"})
-    _send(client, horse, entry, people["admin"], {"to": "second@example.test"})
-    first = db_session.scalars(select(JournalEmail).where(JournalEmail.to_email == "first@example.test")).one()
+    _send(client, horse, entry, people["owner"], {"subject": "first"})
+    _send(client, horse, entry, people["admin"], {"subject": "second"})
+    first = db_session.scalars(select(JournalEmail).where(JournalEmail.subject == "first")).one()
     first.created_at = first.created_at - timedelta(minutes=1)  # the test's one transaction gives both rows the same now()
     db_session.flush()
     rows = client.get(_url(horse, entry, "/emails"), headers=people["employee"]).json()
-    assert [row["to_email"] for row in rows] == ["second@example.test", "first@example.test"]
+    assert [row["subject"] for row in rows] == ["second", "first"]
     assert [row["sent_by_name"] for row in rows] == ["Admin Person", "Owner Person"]
     assert set(rows[0]) == {"id", "to_email", "subject", "note", "status", "error", "created_at", "sent_by_name"}  # no PDF, no text
 
@@ -181,19 +181,32 @@ def test_another_organization_can_neither_send_nor_read_nor_see_the_draft(client
     assert provider.sent == [] and db_session.scalars(select(JournalEmail)).all() == []
 
 
-def test_the_address_must_look_like_an_address(client: TestClient, db_session: Session, world, monkeypatch):
+def test_the_entry_only_ever_goes_to_the_owners_own_address(client: TestClient, db_session: Session, world, monkeypatch):
     org, horse, people = world
     entry = _final(client, horse, people)
     provider = FakeProvider(monkeypatch)
-    assert _send(client, horse, entry, people["owner"], {"to": "not an address"}).status_code == 422
+    assert _send(client, horse, entry, people["owner"], {"to": "someone.else@example.test"}).status_code == 422  # the request cannot name a recipient
     assert provider.sent == []
+    assert _send(client, horse, entry, people["owner"]).status_code == 201
+    assert provider.sent[0][2]["to"] == ["anna@example.test"]
+
+
+def test_an_owner_without_an_email_address_cannot_be_sent_to(client: TestClient, db_session: Session, world, monkeypatch):
+    org, horse, people = world
+    nobody = make_customer(db_session, org, "Umeå HK", email=None)
+    other = make_horse(db_session, org, "Pelle", owner=nobody)
+    entry = _final(client, other, people)
+    provider = FakeProvider(monkeypatch)
+    response = _send(client, other, entry, people["owner"])
+    assert response.status_code == 409 and response.json()["detail"]["code"] == "owner_has_no_email"
+    assert provider.sent == [] and db_session.scalars(select(JournalEmail)).all() == []
 
 
 def test_a_line_break_in_the_subject_cannot_become_a_header(client: TestClient, db_session: Session, world, monkeypatch):
     org, horse, people = world
     entry = _final(client, horse, people)
     provider = FakeProvider(monkeypatch)
-    _send(client, horse, entry, people["owner"], {"to": "anna@example.test", "subject": "Hej\r\nBcc: victim@example.test"})
+    _send(client, horse, entry, people["owner"], {"subject": "Hej\r\nBcc: victim@example.test"})
     body = provider.sent[0][2]
     assert "\n" not in body["subject"] and "\r" not in body["subject"] and "bcc" not in {key.lower() for key in body}
 

@@ -43,13 +43,12 @@ email_allowance.register(JournalEmail)
 class JournalEmailSend(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    to: Annotated[str, StringConstraints(strip_whitespace=True, max_length=254)]
     subject: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None = None
     note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] | None = None  # added to the built-in text, as the person typed it
 
 
 class JournalEmailDraft(BaseModel):
-    """What the send form starts with: the owner's address (empty when the owner has none) and the built-in subject."""
+    """What the send form shows: the owner's address (empty when the owner has none; it is the only address the entry can go to) and the built-in subject."""
 
     to: str
     subject: str
@@ -147,12 +146,13 @@ def email_entry(
     _heavy: None = Depends(rate_limit.heavy),
     db: Session = Depends(get_db),
 ) -> JournalEmailRead:
-    if not mail.looks_like_address(payload.to):
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=[{"loc": ["body", "to"], "msg": "Enter an email address the entry can be sent to, like name@example.com.", "type": "value_error"}],
-        )
     facts = _facts(db, ctx, horse_id, entry_id)
+    recipient = (facts.owner.email or "").strip()  # always the horse owner's own address: the form cannot name another (owner decision 2026-12-22)
+    if not mail.looks_like_address(recipient):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail={"code": "owner_has_no_email", "message": f"{facts.owner.name} has no email address on file. Add one to the customer, then send the entry."},
+        )
     content, filename = journal.render_entry_pdf(db, ctx, horse_id, entry_id)  # the PDF as a download makes it (ends the read transaction)
     if len(content) > MAX_ATTACHMENT_BYTES:
         raise HTTPException(
@@ -174,7 +174,7 @@ def email_entry(
 
     outcome = mail.send(
         mail.EmailMessage(
-            to=[payload.to],
+            to=[recipient],
             subject=subject,
             text=text,
             reply_to=reply_to,
@@ -188,7 +188,7 @@ def email_entry(
         ctx,
         JournalEmail,
         entry_id=facts.entry.id,
-        to_email=payload.to,
+        to_email=recipient,
         reply_to=reply_to,
         sender_address=sender,
         subject=subject[:200],
@@ -205,7 +205,7 @@ def email_entry(
         entity_id=facts.entry.id,
         context=("horse", horse_id),
         action="emailed_to_owner" if outcome.ok else "email_failed",
-        changes={"to": {"from": None, "to": payload.to}, **({} if outcome.ok else {"error": {"from": None, "to": outcome.code}})},
+        changes={"to": {"from": None, "to": recipient}, **({} if outcome.ok else {"error": {"from": None, "to": outcome.code}})},
     )
     db.commit()
     db.refresh(row)
