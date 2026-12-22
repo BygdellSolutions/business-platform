@@ -22,6 +22,20 @@ function setup(tool: ActiveTool, marks: JournalMark[] = []) {
   return { onAdd, onMove, onSelect };
 }
 
+describe("the stroke of a mark", () => {
+  it("is thin, thick when the mark is thick, and a little heavier while the mark is selected", () => {
+    const marks: JournalMark[] = [
+      { id: "a", number: 1, side: "left", tool: "o", points: [[0.2, 0.5]] },
+      { id: "b", number: 2, side: "left", tool: "o", points: [[0.5, 0.5]], thick: true },
+    ];
+    const width = (container: HTMLElement, index: number) => Number(container.querySelectorAll('[data-testid="mark"]')[index].querySelector('[stroke="#c0392b"], [stroke="#1d4ed8"]')?.getAttribute("stroke-width"));
+    const { container, rerender } = render(<DiagramCanvas side="left" marks={marks} />);
+    expect([width(container, 0), width(container, 1)]).toEqual([1.5 * 2.5, 3 * 2.5]); // the 1000-unit illustration: one unit is 2.5
+    rerender(<DiagramCanvas side="left" marks={marks} editable selectedId="a" />);
+    expect(width(container, 0)).toBe(3 * 2.5); // selected: heavier (and blue)
+  });
+});
+
 describe("an illustration this build does not have", () => {
   it("is not replaced by another picture: it says so, draws nothing and takes no marks", () => {
     const onAdd = vi.fn();

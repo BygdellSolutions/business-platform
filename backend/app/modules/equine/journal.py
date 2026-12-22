@@ -339,7 +339,7 @@ def _pdf_document(db: Session, ctx: TenantContext, entry: HorseJournalEntry) -> 
     zone = organization_zone(db, ctx.organization_id)
     read = _read(db, ctx, entry)
     marks = tuple(
-        journal_pdf.PdfMark(number=mark.number or position, side=mark.side, tool=mark.tool, points=tuple((float(x), float(y)) for x, y in mark.points), note=mark.note)
+        journal_pdf.PdfMark(number=mark.number or position, side=mark.side, tool=mark.tool, points=tuple((float(x), float(y)) for x, y in mark.points), note=mark.note, thick=mark.thick)
         for position, mark in enumerate(read.marks, start=1)
     )
     return journal_pdf.JournalPdfDocument(

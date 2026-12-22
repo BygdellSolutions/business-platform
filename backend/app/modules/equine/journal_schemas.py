@@ -36,6 +36,7 @@ class Mark(BaseModel):
     points: list[Annotated[list[float], Field(min_length=2, max_length=2)]]
     # A few words about this mark ("sore, warm to the touch"), printed beside its number; frozen with the entry. Blank is no note.
     note: str | None = Field(default=None, max_length=MAX_MARK_NOTE)
+    thick: bool = False  # drawn with a thick stroke instead of the thin one, in the browser and on the PDF; frozen with the entry
 
     @field_validator("note")
     @classmethod

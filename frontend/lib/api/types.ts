@@ -2121,6 +2121,10 @@ export interface JournalMark {
 
   note?: string | null;
 
+  /** Drawn with a thick stroke instead of the thin one (older marks: thin). */
+
+  thick?: boolean;
+
 }
 
 

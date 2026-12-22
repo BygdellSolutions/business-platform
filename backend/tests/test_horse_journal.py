@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.models import Role
 from tests.factories import add_member, make_customer, make_horse, make_org, make_user
 
-MARK = {"id": "11111111-1111-4111-8111-111111111111", "number": 1, "side": "left", "tool": "arrow", "points": [[0.25, 0.5], [0.75, 0.5]], "note": None}
+MARK = {"id": "11111111-1111-4111-8111-111111111111", "number": 1, "side": "left", "tool": "arrow", "points": [[0.25, 0.5], [0.75, 0.5]], "note": None, "thick": False}
 
 
 IDS: dict[str, uuid.UUID] = {}  # the user id behind each set of headers, by email
@@ -143,7 +143,7 @@ def test_an_empty_entry_cannot_be_finalized(client: TestClient, world):
 
 def test_marks_round_trip_exactly(client: TestClient, world):
     _, horse, people = world
-    marks = [MARK, {"id": str(uuid.uuid4()), "number": 2, "side": "right", "tool": "x", "points": [[0.1, 0.9]], "note": "Sore, warm to the touch"}, {"id": str(uuid.uuid4()), "number": 3, "side": "right", "tool": "o", "points": [[0, 1]], "note": None}]
+    marks = [MARK, {"id": str(uuid.uuid4()), "number": 2, "side": "right", "tool": "x", "points": [[0.1, 0.9]], "note": "Sore, warm to the touch", "thick": True}, {"id": str(uuid.uuid4()), "number": 3, "side": "right", "tool": "o", "points": [[0, 1]], "note": None, "thick": False}]
     entry = _create(client, horse, people["owner"], marks=marks)
     assert client.get(_url(horse, entry), headers=people["owner"]).json()["marks"] == marks
     replaced = client.patch(_url(horse, entry), json={"marks": [MARK]}, headers={**people["owner"], **_if_match(entry)})
