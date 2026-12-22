@@ -2117,6 +2117,10 @@ export interface JournalMark {
 
   points: number[][];
 
+  /** A few words about this mark (at most 200 characters), shown after its number and printed on the PDF. */
+
+  note?: string | null;
+
 }
 
 

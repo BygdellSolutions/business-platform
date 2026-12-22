@@ -95,6 +95,7 @@ export function JournalEntryView({ entry, timeZone }: { entry: JournalEntry; tim
               {entry.marks.filter((mark) => mark.side === side).map((mark) => (
                 <li key={mark.id}>
                   {numberOf(mark, entry.marks)}. {describe(mark)}
+                  {mark.note ? `: ${mark.note}` : ""}
                 </li>
               ))}
             </ul>

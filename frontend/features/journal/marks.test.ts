@@ -22,6 +22,25 @@ suite("the mark editor's history", () => {
     expect(state.marks[0].points).toEqual([[0.1, 0.1]]);
   });
 
+  it("typing a note is one undo step, however many keystrokes, and any other step ends it", () => {
+    let state = editorReducer(initialState(), { type: "add", mark: mark("a") });
+    for (const note of ["S", "So", "Sor", "Sore"]) state = editorReducer(state, { type: "note", id: "a", note });
+    expect(state.marks[0].note).toBe("Sore");
+    expect(state.past).toHaveLength(2); // the add, and the note
+    state = editorReducer(state, { type: "undo" });
+    expect(state.marks[0].note).toBeUndefined(); // the whole note is gone in one step, the mark stays
+    state = editorReducer(state, { type: "redo" });
+    state = editorReducer(state, { type: "replace", mark: { ...state.marks[0], points: [[0.1, 0.1]] } });
+    state = editorReducer(state, { type: "note", id: "a", note: "Sore, warm" });
+    expect(state.past).toHaveLength(4); // moving the mark ended the typing: the next note starts a new step
+  });
+
+  it("a blank note and no note are the same mark, so an untouched entry does not look changed", () => {
+    expect(sameMarks([mark("a")], [mark("a", { note: "" })])).toBe(true);
+    expect(sameMarks([mark("a", { note: null })], [mark("a", { note: "  " })])).toBe(true);
+    expect(sameMarks([mark("a")], [mark("a", { note: "Sore" })])).toBe(false);
+  });
+
   it("a new step clears what could be redone, and undo or redo with nothing to do changes nothing", () => {
     let state = editorReducer(initialState(), { type: "add", mark: mark("a") });
     state = editorReducer(state, { type: "undo" });

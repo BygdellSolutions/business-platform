@@ -83,7 +83,7 @@ def test_the_pdf_follows_the_organizations_document_language(client: TestClient,
 def test_both_pictures_are_always_drawn_and_a_side_without_marks_says_so(client: TestClient, world):
     _, horse, people = world
     one_side = pdf_text(client.get(_url(horse, _entry(client, horse, people["owner"], body="x", marks=[LEFT]), "/pdf"), headers=people["owner"]).content)
-    assert "Left side" in one_side and "Right side" in one_side and "Marks: none" in one_side and "Marks: 1. O" in one_side
+    assert "Left side" in one_side and "Right side" in one_side and "Marks: none" in one_side and "Marks:\n1. O" in one_side
     text_only = pdf_text(client.get(_url(horse, _entry(client, horse, people["owner"], body="Only words."), "/pdf"), headers=people["owner"]).content)
     assert "Left side" in text_only and "Right side" in text_only and text_only.count("Marks: none") == 2 and "Only words." in text_only
 
@@ -117,6 +117,25 @@ def test_the_pdf_prints_the_organizations_current_logo_and_never_another_ones(cl
     other = _person(db_session, make_org(db_session, name="Other Org"), Role.OWNER, "Outsider")
     upload(other, (0, 0, 200))
     assert logos() == [(200, 0, 0)]  # another organization's logo never reaches this PDF
+
+
+def test_every_mark_is_on_its_own_line_with_its_note_after_the_number(client: TestClient, world):
+    _, horse, people = world
+    marks = [{**LEFT, "note": "  Sore, warm to the touch  "}, {**LEFT, "id": "33333333-3333-4333-8333-333333333333", "number": 3, "tool": "x", "points": [[0.5, 0.5]]}, {**RIGHT, "note": "   "}]
+    entry = _entry(client, horse, people["owner"], body="x", marks=marks)
+    assert [mark["note"] for mark in entry["marks"]] == ["Sore, warm to the touch", None, None]  # trimmed; blank is no note
+    text = pdf_text(client.get(_url(horse, entry, "/pdf"), headers=people["owner"]).content)
+    assert "1. O: Sore, warm to the touch\n3. X\n" in text  # one line each; a mark without a note prints as before
+    assert "2. Arrow\n" in text and "2. Arrow:" not in text
+
+
+def test_a_note_is_short_and_must_be_drawable(client: TestClient, world):
+    _, horse, people = world
+    too_long = client.post(f"/api/horses/{horse.id}/journal", json={"body": "x", "marks": [{**LEFT, "note": "a" * 201}]}, headers=people["owner"])
+    assert too_long.status_code == 422
+    entry = _entry(client, horse, people["owner"], body="x", marks=[{**LEFT, "note": "مرحبا"}])
+    response = client.get(_url(horse, entry, "/pdf"), headers=people["owner"])
+    assert response.status_code == 422 and response.json()["detail"]["code"] == "unsupported_characters"  # a note is refused like any other text
 
 
 def test_a_draft_has_no_pdf(client: TestClient, world):

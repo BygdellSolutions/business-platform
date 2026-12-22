@@ -14,7 +14,7 @@ import type { Colleague, JournalEntry, JournalUpdate, MarkSide, MarkTool, Servic
 import { problemsFrom, useMutation } from "@/lib/forms";
 import { DiagramCanvas, type ActiveTool } from "./DiagramCanvas";
 import { illustrationOf } from "./HorseDiagram";
-import { describe, editorReducer, initialState, numberOf, sameMarks, SIDE_LABELS, TOOL_LABELS } from "./marks";
+import { describe, editorReducer, initialState, MAX_NOTE, numberOf, sameMarks, SIDE_LABELS, TOOL_LABELS } from "./marks";
 
 const CONTROLS = ["visit_at", "practitioner_user_id", "body", "follow_up_on", "order_id", "marks"] as const;
 const TOOLS: { tool: ActiveTool; label: string }[] = [
@@ -71,6 +71,7 @@ export function JournalEditor({ entry, autosaveMs = AUTOSAVE_MS }: { entry: Jour
   const [side, setSide] = useState<MarkSide>("left");
   const [tool, setTool] = useState<ActiveTool>("select");
   const [selected, setSelected] = useState<string | null>(null);
+  const noteFields = useRef(new Map<string, HTMLInputElement>());
   const [notice, setNotice] = useState<string | null>(null);
   const [deleted, setDeleted] = useState(false);
   const saveRef = useRef<(auto?: boolean) => Promise<JournalEntry | null>>(async () => null);
@@ -175,6 +176,13 @@ export function JournalEditor({ entry, autosaveMs = AUTOSAVE_MS }: { entry: Jour
     router.refresh(); // the page now shows the finalized entry
   }
 
+  // Picking a mark (placing it, or tapping it on the picture) puts the cursor in its note. Not on a touch screen: the keyboard would cover the
+  // picture while several marks are still being placed; there the note is one tap away in the list.
+  function pick(id: string | null) {
+    setSelected(id);
+    if (id !== null && !window.matchMedia?.("(pointer: coarse)").matches) setTimeout(() => noteFields.current.get(id)?.focus(), 0);
+  }
+
   function onKeyDown(event: KeyboardEvent) {
     const typing = event.target instanceof HTMLElement && ["INPUT", "TEXTAREA", "SELECT"].includes(event.target.tagName);
     if (typing) return;
@@ -268,7 +276,7 @@ export function JournalEditor({ entry, autosaveMs = AUTOSAVE_MS }: { entry: Jour
           editable
           tool={tool}
           selectedId={selected}
-          onSelect={setSelected}
+          onSelect={pick}
           onAdd={(mark) => dispatch({ type: "add", mark })}
           onMove={(mark) => dispatch({ type: "replace", mark })}
         />
@@ -283,9 +291,21 @@ export function JournalEditor({ entry, autosaveMs = AUTOSAVE_MS }: { entry: Jour
             <ol className="flex flex-col gap-1 text-sm" data-testid="marks-list">
               {marksHere.map((mark) => (
                 <li key={mark.id} className="flex items-center gap-2">
-                  <button type="button" className={`text-left underline ${mark.id === selected ? "font-semibold" : ""}`} onClick={() => { setTool("select"); setSelected(mark.id); }}>
+                  <button type="button" className={`shrink-0 text-left underline ${mark.id === selected ? "font-semibold" : ""}`} onClick={() => { setTool("select"); setSelected(mark.id); }}>
                     {numberOf(mark, editor.marks)}. {describe(mark)}
                   </button>
+                  <input
+                    type="text"
+                    ref={(element) => { if (element) noteFields.current.set(mark.id, element); else noteFields.current.delete(mark.id); }}
+                    value={mark.note ?? ""}
+                    maxLength={MAX_NOTE}
+                    onChange={(event) => dispatch({ type: "note", id: mark.id, note: event.target.value })}
+                    onFocus={() => setSelected(mark.id)}
+                    aria-label={`Note for mark ${numberOf(mark, editor.marks)}`}
+                    placeholder="Short note (optional)"
+                    data-testid="mark-note"
+                    className={`${CONTROL} min-w-0 flex-1`}
+                  />
                   <Button type="button" onClick={() => { dispatch({ type: "remove", id: mark.id }); if (selected === mark.id) setSelected(null); }} aria-label={`Delete mark ${numberOf(mark, editor.marks)}`} data-testid="delete-listed-mark">
                     Delete
                   </Button>

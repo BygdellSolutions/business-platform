@@ -20,6 +20,7 @@ Body = Annotated[str, StringConstraints(max_length=JOURNAL_MAX_BODY)]
 Side = Literal["left", "right"]  # the horse's own left and right side
 Tool = Literal["line", "arrow", "x", "o"]
 POINTS_OF = {"line": 2, "arrow": 2, "x": 1, "o": 1}
+MAX_MARK_NOTE = 200  # characters: a short note, not a second notes field
 
 
 class Mark(BaseModel):
@@ -33,6 +34,13 @@ class Mark(BaseModel):
     side: Side
     tool: Tool
     points: list[Annotated[list[float], Field(min_length=2, max_length=2)]]
+    # A few words about this mark ("sore, warm to the touch"), printed beside its number; frozen with the entry. Blank is no note.
+    note: str | None = Field(default=None, max_length=MAX_MARK_NOTE)
+
+    @field_validator("note")
+    @classmethod
+    def _blank_is_none(cls, note: str | None) -> str | None:
+        return (note.strip() or None) if note is not None else None
 
     @field_validator("points")
     @classmethod

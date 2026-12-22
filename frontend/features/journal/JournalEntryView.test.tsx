@@ -41,6 +41,11 @@ const mount = (value: JournalEntry) =>
   );
 
 describe("a finalized entry", () => {
+  it("lists a mark's note after its number", () => {
+    mount(entry({ marks: [{ id: "11111111-1111-4111-8111-111111111111", number: 1, side: "right", tool: "o", points: [[0.5, 0.5]], note: "Sore, warm to the touch" }] }));
+    expect(screen.getByText("1. O: Sore, warm to the touch")).toBeTruthy();
+  });
+
   it("shows what was frozen, who finalized it and when, with the marks of each side in words", () => {
     mount(entry());
     expect(screen.getByTestId("entry-body").textContent).toBe("Treated the poll.");
