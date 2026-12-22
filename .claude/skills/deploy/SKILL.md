@@ -10,11 +10,12 @@ The Coolify apps build from `main` and hold the owner's temporary production dat
 
 ## 1. Test (before committing)
 
-- Minor change (text, styling, one page): the related tests plus typecheck and lint.
-- Feature, migration, auth/permissions/tenant isolation, money or PDF, or the owner asks: the full set, one suite at a time
-  (they share the test database): backend `pytest` and frontend `npm run check`. The two Playwright suites
-  (`npm run test:e2e`, `npm run test:e2e:session`) are left to CI, which runs them in parallel on clean machines before the merge
-  (owner decision 2026-12-17); run one spec locally only when the change targets it.
+- Always: the tests for what changed, plus typecheck and lint (backend tests one run at a time: they share the test database).
+- The full local suites (backend `pytest`, frontend `npm run check`) only when the owner asks, or when it is unclear what a change
+  touches. CI runs everything (backend, migration job, restricted role, frontend, both Playwright suites) on clean machines before
+  the merge, and the merge waits for it to be green, so a full local run first only repeats it (owner decision 2026-12-22; the two
+  Playwright suites stay with CI since 2026-12-17; run one spec locally only when the change targets it).
+- A release with a migration still needs the verified backup in step 3.
 
 A failure stops the release.
 
