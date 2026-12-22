@@ -39,6 +39,8 @@ suite("the mark editor's history", () => {
     expect(sameMarks([mark("a")], [mark("a", { note: "" })])).toBe(true);
     expect(sameMarks([mark("a", { note: null })], [mark("a", { note: "  " })])).toBe(true);
     expect(sameMarks([mark("a")], [mark("a", { note: "Sore" })])).toBe(false);
+    expect(sameMarks([mark("a")], [mark("a", { thick: false })])).toBe(true);
+    expect(sameMarks([mark("a")], [mark("a", { thick: true })])).toBe(false);
   });
 
   it("a new step clears what could be redone, and undo or redo with nothing to do changes nothing", () => {

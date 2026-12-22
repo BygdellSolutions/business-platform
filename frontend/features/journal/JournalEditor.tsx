@@ -290,7 +290,7 @@ export function JournalEditor({ entry, autosaveMs = AUTOSAVE_MS }: { entry: Jour
           ) : (
             <ol className="flex flex-col gap-1 text-sm" data-testid="marks-list">
               {marksHere.map((mark) => (
-                <li key={mark.id} className="flex items-center gap-2">
+                <li key={mark.id} className="flex flex-wrap items-center gap-2">
                   <button type="button" className={`shrink-0 text-left underline ${mark.id === selected ? "font-semibold" : ""}`} onClick={() => { setTool("select"); setSelected(mark.id); }}>
                     {numberOf(mark, editor.marks)}. {describe(mark)}
                   </button>
@@ -304,8 +304,18 @@ export function JournalEditor({ entry, autosaveMs = AUTOSAVE_MS }: { entry: Jour
                     aria-label={`Note for mark ${numberOf(mark, editor.marks)}`}
                     placeholder="Short note (optional)"
                     data-testid="mark-note"
-                    className={`${CONTROL} min-w-0 flex-1`}
+                    className={`${CONTROL} min-w-[10rem] flex-1`}
                   />
+                  <label className="flex shrink-0 items-center gap-1">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(mark.thick)}
+                      onChange={() => dispatch({ type: "replace", mark: { ...mark, thick: !mark.thick } })}
+                      aria-label={`Thick line for mark ${numberOf(mark, editor.marks)}`}
+                      data-testid="mark-thick"
+                    />
+                    Thick
+                  </label>
                   <Button type="button" onClick={() => { dispatch({ type: "remove", id: mark.id }); if (selected === mark.id) setSelected(null); }} aria-label={`Delete mark ${numberOf(mark, editor.marks)}`} data-testid="delete-listed-mark">
                     Delete
                   </Button>

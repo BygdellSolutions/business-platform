@@ -29,7 +29,8 @@ function geometry(width: number, height: number) {
 function MarkShape({ mark, selected, width, height }: { mark: JournalMark; selected: boolean; width: number; height: number }) {
   const { k, px, py, arrowHead } = geometry(width, height);
   const color = selected ? SELECTED_COLOR : MARK_COLOR;
-  const common = { stroke: color, strokeWidth: (selected ? 4 : 3) * k, strokeLinecap: "round" as const, fill: "none" };
+  // Thin unless the writer made this mark thick; the selected mark is blue and a little heavier, as a highlight.
+  const common = { stroke: color, strokeWidth: ((mark.thick ? 3 : 1.5) + (selected ? 1.5 : 0)) * k, strokeLinecap: "round" as const, fill: "none" };
   const size = 9 * k; // half the size of an X, the radius of an O
   const [a, b] = mark.points;
   switch (mark.tool) {

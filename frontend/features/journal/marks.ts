@@ -88,6 +88,7 @@ export function sameMarks(a: JournalMark[], b: JournalMark[]): boolean {
         mark.side === other.side &&
         mark.tool === other.tool &&
         (mark.note ?? "").trim() === (other.note ?? "").trim() &&
+        Boolean(mark.thick) === Boolean(other.thick) &&
         mark.points.length === other.points.length &&
         mark.points.every((point, at) => point[0] === other.points[at][0] && point[1] === other.points[at][1])
       );

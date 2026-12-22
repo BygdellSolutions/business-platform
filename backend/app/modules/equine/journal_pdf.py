@@ -62,6 +62,7 @@ class PdfMark:
     tool: str  # "line", "arrow", "x" or "o"
     points: tuple[tuple[float, float], ...]  # fractions of the picture
     note: str | None = None  # the writer's few words about this mark, printed after its number
+    thick: bool = False  # a thick stroke instead of the thin one
 
 
 @dataclass(frozen=True)
@@ -78,7 +79,7 @@ class JournalPdfDocument:
     number: int
     horse_name: str
     owner_name: str
-    visit: str  # already formatted, in the organization's time zone
+    visit: str  # the visit's date, already formatted, in the organization's time zone
     practitioner: str
     follow_up_on: str | None
     body: str
@@ -187,8 +188,8 @@ class Picture(Flowable):
         page.setStrokeColor(MARK_COLOR)
         page.setLineCap(1)
         page.setLineJoin(1)
-        page.setLineWidth(3 * k)
         for mark in self.marks:
+            page.setLineWidth((3 if mark.thick else 1.5) * k)  # thin unless the mark is thick; set per mark so that the badge's outline never changes it; same as DiagramCanvas.tsx
             (x1, y1) = point(*mark.points[0])
             size = 9 * k
             if mark.tool in ("line", "arrow"):

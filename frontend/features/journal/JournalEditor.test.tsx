@@ -118,6 +118,25 @@ describe("writing an entry", () => {
     expect(sent.body.marks.map((m) => [m.number, m.note])).toEqual([[1, "Warm"], [2, "Sore"]]);
   });
 
+  it("makes a mark thick or thin from its line in the list, as one undoable step, and saves the choice with the marks", async () => {
+    mount();
+    await userEvent.click(screen.getByTestId("tool-x"));
+    tap(100, 75);
+    const box = screen.getByTestId("mark-thick") as HTMLInputElement;
+    expect(box.checked).toBe(false); // thin by default
+    await userEvent.click(box);
+    expect((screen.getByTestId("mark-thick") as HTMLInputElement).checked).toBe(true);
+    expect(status()).toBe("Unsaved changes");
+    await userEvent.click(screen.getByTestId("undo"));
+    expect((screen.getByTestId("mark-thick") as HTMLInputElement).checked).toBe(false);
+    await userEvent.click(screen.getByTestId("redo"));
+
+    answers.push(ok(entry({ version: 2, marks: [], next_mark_number: 2 })));
+    await userEvent.click(screen.getByTestId("save-draft"));
+    const sent = calls()[0][2] as { body: { marks: { thick: boolean }[] } };
+    expect(sent.body.marks.map((m) => m.thick)).toEqual([true]);
+  });
+
   it("offers no drawing tools for an entry drawn on a diagram this build lacks, and still lists its marks", () => {
     mount(entry({ diagram_version: 99, marks: [{ id: "11111111-1111-4111-8111-111111111111", number: 1, side: "left", tool: "x", points: [[0.5, 0.5]] }], next_mark_number: 2 }));
     expect(screen.getByTestId("unsupported-diagram")).toBeTruthy();
