@@ -9,8 +9,12 @@ const HISTORY_LIMIT = 100;
 /** A drag shorter than this (a fraction of the diagram) is a click, not a line. */
 export const MIN_LINE_LENGTH = 0.02;
 
+export const MAX_NOTE = 200; // the backend's limit for a mark's note
+
 export interface EditorState {
   marks: JournalMark[];
+  /** The mark whose note is being typed: its keystrokes are one undo step, not one each. */
+  typing?: string | null;
   /** The number the next new mark gets: one past the highest ever handed out in this entry (never goes down, so a deleted mark's number is not reused). */
   next: number;
   past: JournalMark[][];
@@ -21,6 +25,7 @@ export type EditorAction =
   | { type: "add"; mark: JournalMark }
   | { type: "replace"; mark: JournalMark }
   | { type: "remove"; id: string }
+  | { type: "note"; id: string; note: string }
   | { type: "undo" }
   | { type: "redo" }
   | { type: "load"; marks: JournalMark[]; next?: number };
@@ -50,15 +55,20 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         state,
         state.marks.map((mark) => (mark.id === action.mark.id ? action.mark : mark)),
       );
+    case "note": {
+      const marks = state.marks.map((mark) => (mark.id === action.id ? { ...mark, note: action.note } : mark));
+      if (state.typing === action.id) return { ...state, marks, future: [] }; // the same note, still being typed
+      return { ...commit(state, marks), typing: action.id };
+    }
     case "remove":
       return state.marks.some((mark) => mark.id === action.id) ? commit(state, state.marks.filter((mark) => mark.id !== action.id)) : state;
     case "undo": {
       const previous = state.past[state.past.length - 1];
-      return previous === undefined ? state : { marks: previous, next: state.next, past: state.past.slice(0, -1), future: [state.marks, ...state.future] };
+      return previous === undefined ? state : { marks: previous, typing: null, next: state.next, past: state.past.slice(0, -1), future: [state.marks, ...state.future] };
     }
     case "redo": {
       const next = state.future[0];
-      return next === undefined ? state : { marks: next, next: state.next, past: [...state.past, state.marks], future: state.future.slice(1) };
+      return next === undefined ? state : { marks: next, typing: null, next: state.next, past: [...state.past, state.marks], future: state.future.slice(1) };
     }
     case "load":
       return initialState(action.marks, Math.max(action.next ?? 1, state.next));
@@ -77,6 +87,7 @@ export function sameMarks(a: JournalMark[], b: JournalMark[]): boolean {
         (mark.number ?? null) === (other.number ?? null) &&
         mark.side === other.side &&
         mark.tool === other.tool &&
+        (mark.note ?? "").trim() === (other.note ?? "").trim() &&
         mark.points.length === other.points.length &&
         mark.points.every((point, at) => point[0] === other.points[at][0] && point[1] === other.points[at][1])
       );

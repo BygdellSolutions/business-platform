@@ -61,6 +61,7 @@ class PdfMark:
     side: str  # "left" or "right"
     tool: str  # "line", "arrow", "x" or "o"
     points: tuple[tuple[float, float], ...]  # fractions of the picture
+    note: str | None = None  # the writer's few words about this mark, printed after its number
 
 
 @dataclass(frozen=True)
@@ -99,6 +100,7 @@ class NoPicture(Exception):
 def _strings(document: JournalPdfDocument):
     yield from (document.organization_name, document.horse_name, document.owner_name, document.visit, document.practitioner, document.body, document.finalized_by)
     yield from (document.follow_up_on or "",)
+    yield from (mark.note or "" for mark in document.marks)
     for correction in document.corrections:
         yield from (correction.author, correction.body)
 
@@ -296,8 +298,10 @@ def _build(document: JournalPdfDocument, fonts: font_layer.Registered) -> bytes:
     filename, box_width, box_height = PICTURES[document.diagram_version]
     for side in ("left", "right"):
         here = [mark for mark in document.marks if mark.side == side]
-        listed = " · ".join(f"{mark.number}. {words[mark.tool]}" for mark in sorted(here, key=lambda mark: mark.number)) or words["no_marks"]
-        story.append(KeepTogether([printer.p(words[side], "heading"), Picture(filename, box_width, box_height, side, here, printer), Spacer(1, 1.5 * mm), printer.p(f"{words['marks']}: {listed}", "small"), Spacer(1, 6 * mm)]))
+        # One line per mark, as in the journal's own list: "1. X", and "1. X: sore, warm to the touch" when it has a note.
+        listed = [printer.p(f"{mark.number}. {words[mark.tool]}" + (f": {mark.note}" if mark.note else ""), "small") for mark in sorted(here, key=lambda mark: mark.number)]
+        summary = [printer.p(f"{words['marks']}: {words['no_marks']}", "small")] if not listed else [printer.p(f"{words['marks']}:", "label"), *listed]
+        story.append(KeepTogether([printer.p(words[side], "heading"), Picture(filename, box_width, box_height, side, here, printer), Spacer(1, 1.5 * mm), *summary, Spacer(1, 6 * mm)]))
 
     if document.body.strip():
         story += [printer.p(words["notes"], "heading"), printer.p(document.body.strip()), Spacer(1, 6 * mm)]

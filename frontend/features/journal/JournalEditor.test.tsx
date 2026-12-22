@@ -100,6 +100,24 @@ describe("writing an entry", () => {
     expect(screen.queryByTestId("marks-list")).toBeNull();
   });
 
+  it("puts the cursor in a new mark's note, saves the note with the marks, and shows it in the mark's list line", async () => {
+    mount();
+    await userEvent.click(screen.getByTestId("tool-x"));
+    tap(100, 75);
+    tap(200, 150);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getAllByTestId("mark-note")[1])); // the latest mark is ready to be described
+    await userEvent.type(document.activeElement as HTMLElement, "Sore");
+    await userEvent.click(screen.getAllByTestId("mark-note")[0]); // a mark placed earlier is written to by clicking its line
+    await userEvent.type(document.activeElement as HTMLElement, "Warm");
+    expect(screen.getAllByTestId("mark-note").map((field) => (field as HTMLInputElement).value)).toEqual(["Warm", "Sore"]);
+    expect(status()).toBe("Unsaved changes");
+
+    answers.push(ok(entry({ version: 2, marks: [], next_mark_number: 3 })));
+    await userEvent.click(screen.getByTestId("save-draft"));
+    const sent = calls()[0][2] as { body: { marks: { number: number; note: string }[] } };
+    expect(sent.body.marks.map((m) => [m.number, m.note])).toEqual([[1, "Warm"], [2, "Sore"]]);
+  });
+
   it("offers no drawing tools for an entry drawn on a diagram this build lacks, and still lists its marks", () => {
     mount(entry({ diagram_version: 99, marks: [{ id: "11111111-1111-4111-8111-111111111111", number: 1, side: "left", tool: "x", points: [[0.5, 0.5]] }], next_mark_number: 2 }));
     expect(screen.getByTestId("unsupported-diagram")).toBeTruthy();
