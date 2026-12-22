@@ -357,6 +357,7 @@ def _pdf_document(db: Session, ctx: TenantContext, entry: HorseJournalEntry) -> 
         finalized_by=read.finalized_by_name or "-",
         finalized_on=entry.finalized_at.astimezone(zone).strftime("%Y-%m-%d"),
         corrections=tuple(journal_pdf.PdfCorrection(date=c.created_at.astimezone(zone).strftime("%Y-%m-%d"), author=c.created_by_name or "-", body=c.body) for c in read.corrections),
+        logo=organization.logo.content if organization.logo is not None else None,
     )
 
 

@@ -22,7 +22,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
-from reportlab.platypus import Flowable, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import Flowable, Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from app.core.pdf import fonts as font_layer
 from app.core.pdf.errors import DocumentTooLarge
@@ -36,6 +36,8 @@ PICTURES = {2: ("horse-v2.png", 1000, 711)}
 PICTURE_WIDTH = 100 * mm  # both sides, the facts and a few lines of notes fit one A4 page
 MAX_TEXT_CHARACTERS = 2_000_000  # defensive: the entry text and every correction together
 MAX_CORRECTIONS = 1_000
+LOGO_MAX_WIDTH = 60 * mm
+LOGO_MAX_HEIGHT = 22 * mm
 ACCENT = colors.HexColor("#1f4e5f")
 MARK_COLOR = colors.HexColor("#c0392b")
 
@@ -84,6 +86,7 @@ class JournalPdfDocument:
     finalized_by: str
     finalized_on: str
     corrections: tuple[PdfCorrection, ...]
+    logo: bytes | None = None  # the organization's current logo (a PNG the logo layer validated); a journal PDF is made live, so not a snapshot
 
 
 class NoPicture(Exception):
@@ -142,6 +145,13 @@ class _Printer:
             body = escape(run).replace("\n", "<br/>")
             parts.append(body if font == primary else f'<font name="{font}">{body}</font>')
         return Paragraph("".join(parts), _style(kind))
+
+
+def _logo_flowable(png: bytes) -> Image:
+    """The logo in the same box as on the invoice (60 x 22 mm), proportions kept."""
+    natural_width, natural_height = ImageReader(io.BytesIO(png)).getSize()
+    scale = min(LOGO_MAX_WIDTH / natural_width, LOGO_MAX_HEIGHT / natural_height)
+    return Image(io.BytesIO(png), width=natural_width * scale, height=natural_height * scale, hAlign="LEFT", mask="auto")
 
 
 # --- the picture with its marks ------------------------------------------------------------------------------------------------
@@ -272,6 +282,8 @@ def _build(document: JournalPdfDocument, fonts: font_layer.Registered) -> bytes:
         invariant=1, pageCompression=1, title=f"{title} · {document.horse_name}", author=document.organization_name, subject=title, creator="business-platform",
     )
     story: list = [printer.p(document.organization_name, "org"), Spacer(1, 2 * mm), printer.p(title, "title"), Spacer(1, 5 * mm)]
+    if document.logo:
+        story = [_logo_flowable(document.logo), Spacer(1, 4 * mm), *story]
 
     facts = [(words["horse"], document.horse_name), (words["owner"], document.owner_name), (words["visit"], document.visit), (words["practitioner"], document.practitioner)]
     if document.follow_up_on:
