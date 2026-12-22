@@ -33,7 +33,7 @@ ASSETS = Path(__file__).resolve().parent / "assets"
 # The picture of each illustration version (marks are fractions of its drawing box, `width` x `height` in the browser's units). A
 # version without a picture here is refused, never drawn on another picture, so a mark never lands in the wrong place.
 PICTURES = {2: ("horse-v2.png", 1000, 711)}
-PICTURE_WIDTH = 100 * mm  # both sides, the facts and a few lines of notes fit one A4 page
+PICTURE_WIDTH = A4[0] - 2 * 18 * mm - 12  # the full text width (18 mm margins, the frame's 6 pt padding each side): as large as the page allows, one side per page
 MAX_TEXT_CHARACTERS = 2_000_000  # defensive: the entry text and every correction together
 MAX_CORRECTIONS = 1_000
 LOGO_MAX_WIDTH = 60 * mm
