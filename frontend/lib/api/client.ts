@@ -1,5 +1,6 @@
 import { networkError, normalizeError, type ApiResult } from "@/lib/api/errors";
 import { CSRF_HEADER, readCsrfToken } from "@/lib/auth/cookies";
+import { pdfFilename } from "@/lib/pdf-filename";
 
 /**
  * The browser's only way to reach the backend: same-origin calls to the BFF at
@@ -125,13 +126,7 @@ export interface DownloadedFile {
   filename: string;
 }
 
-const PDF_FILENAME = /^(?:invoice|credit-note|receipt)(?:-[A-Za-z0-9._-]{1,60})?\.pdf$/;
-
-/** The filename from the BFF's Content-Disposition, only if it has the one expected shape. */
-export function downloadFilename(disposition: string | null): string {
-  const found = /^attachment;\s*filename="([^"\\\r\n]*)"$/.exec(disposition ?? "");
-  return found && PDF_FILENAME.test(found[1]) ? found[1] : "invoice.pdf";
-}
+export const downloadFilename = pdfFilename;
 
 /**
  * Fetch an invoice PDF through the BFF as a Blob. Never throws for HTTP or network failures.

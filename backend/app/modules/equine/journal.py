@@ -36,7 +36,7 @@ from app.models import Customer, Organization, OrganizationUser, Role, User
 from app.modules.equine import journal_pdf
 from app.modules.equine.journal_schemas import CorrectionRead, CorrectionWrite, DraftOverview, JournalCreate, JournalRead, JournalSummary, JournalUpdate
 from app.core.pdf.errors import DocumentTooLarge
-from app.core.pdf.filename import content_disposition, safe_filename
+from app.core.pdf.filename import content_disposition, display_filename
 from app.core.pdf.fonts import UnsupportedCharacters
 from app.modules.equine.models import DIAGRAM_VERSION, JOURNAL_DRAFT, JOURNAL_FINAL, Horse, HorseJournalCorrection, HorseJournalEntry, HorseJournalFollowUpDone
 
@@ -356,6 +356,11 @@ def _pdf_document(db: Session, ctx: TenantContext, entry: HorseJournalEntry) -> 
     )
 
 
+def _download_name(document: "journal_pdf.JournalPdfDocument") -> str:
+    """"Journal entry no. 2 - Blixten": the number and the horse tell the files apart in a downloads folder or an inbox."""
+    return f"Journalanteckning nr {document.number} - {document.horse_name}" if document.language == "sv" else f"Journal entry no. {document.number} - {document.horse_name}"
+
+
 def render_entry_pdf(db: Session, ctx: TenantContext, horse_id: uuid.UUID, entry_id: uuid.UUID) -> tuple[bytes, str]:
     """The PDF of a FINALIZED entry of this organization and its download name. A draft has none (409): it can still change."""
     entry = _entry_or_404(db, ctx, horse_id, entry_id)
@@ -364,7 +369,7 @@ def render_entry_pdf(db: Session, ctx: TenantContext, horse_id: uuid.UUID, entry
     document = _pdf_document(db, ctx, entry)
     db.commit()  # no transaction is open while rendering (this request only read)
     try:
-        return journal_pdf.render_pdf(document), safe_filename(str(document.number), "journal-entry")
+        return journal_pdf.render_pdf(document), display_filename(_download_name(document))
     except UnsupportedCharacters as error:
         listed = [{"character": f"U+{ord(char):04X}", "reason": why} for char, why in list(error.found.items())[:MAX_LISTED_CHARACTERS]]
         raise HTTPException(

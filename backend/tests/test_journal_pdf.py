@@ -58,7 +58,7 @@ def test_a_finalized_entry_downloads_as_a_pdf_with_everything_on_it(client: Test
     response = client.get(_url(horse, entry, "/pdf"), headers=people["employee"])  # any journal role may download
     assert response.status_code == 200, response.text
     assert response.headers["content-type"] == "application/pdf" and response.content.startswith(b"%PDF")
-    assert response.headers["content-disposition"] == f'attachment; filename="journal-entry-{entry["number"]}.pdf"'
+    assert response.headers["content-disposition"] == f'attachment; filename="Journal entry no. {entry["number"]} - Kalle.pdf"'
     assert response.headers["cache-control"] == "private, no-store"
     text = pdf_text(response.content)
     for expected in ("Fredrik Horse Therapy", "Kalle", "Anna Andersson", "Owner Person", "Stiff left shoulder.", "Relaxed after treatment.", "2027-01-15", "Also checked the hind leg."):

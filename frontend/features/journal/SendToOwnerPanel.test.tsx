@@ -41,13 +41,12 @@ beforeEach(() => {
 }); // braces: a function returned from beforeEach would be called as a cleanup
 
 describe("send to owner", () => {
-  it("shows nothing but a button until asked, then the owner's address, a plain notice and the log", async () => {
+  it("shows the owner's address (as text, not a field), a plain notice and the log", async () => {
     backend({ emails: [log({ status: "failed", error: "unavailable", to_email: "old@example.test" })] });
     mount();
-    expect(mocked).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByTestId("open-send-to-owner"));
     expect(await screen.findByRole("heading", { name: "Send this entry to Anna Andersson" })).toBeTruthy();
-    expect((screen.getByLabelText("Send to") as HTMLInputElement).value).toBe("anna@example.test");
+    expect(screen.getByTestId("send-to").textContent).toContain("anna@example.test");
+    expect(screen.queryByLabelText("Send to")).toBeNull(); // the recipient cannot be changed
     expect((screen.getByLabelText("Subject") as HTMLInputElement).value).toBe("Journal entry no. 12 for Kalle");
     expect(screen.getByTestId("send-notice").textContent).toContain("Customers cannot see the journal otherwise");
     const row = within(screen.getByTestId("entry-email"));
@@ -55,17 +54,16 @@ describe("send to owner", () => {
     expect(row.getByText("old@example.test")).toBeTruthy();
   });
 
-  it("posts the address, subject and message, says it was sent and adds the attempt to the log", async () => {
+  it("posts the subject and message (never an address), says it was sent and adds the attempt to the log", async () => {
     backend();
     mount();
-    await userEvent.click(screen.getByTestId("open-send-to-owner"));
     await screen.findByTestId("send-entry-email");
     await userEvent.type(screen.getByLabelText("Message (optional)"), "Ring om hon haltar.");
     await userEvent.click(screen.getByTestId("send-entry-email"));
     expect((await screen.findByTestId("email-sent")).textContent).toContain("Sent to anna@example.test");
     const post = mocked.mock.calls.find(([, , init]) => (init as { method?: string } | undefined)?.method === "POST")!;
     expect(post[1]).toBe(`${BASE}/email`);
-    expect((post[2] as { body: unknown }).body).toEqual({ to: "anna@example.test", subject: "Journal entry no. 12 for Kalle", note: "Ring om hon haltar." });
+    expect((post[2] as { body: unknown }).body).toEqual({ subject: "Journal entry no. 12 for Kalle", note: "Ring om hon haltar." });
     expect(screen.getAllByTestId("entry-email")).toHaveLength(1);
     expect((screen.getByLabelText("Message (optional)") as HTMLTextAreaElement).value).toBe(""); // ready for the next one
   });
@@ -73,7 +71,6 @@ describe("send to owner", () => {
   it("tells the person a failed attempt did not go, in plain words, and keeps their message", async () => {
     backend({ send: ok(log({ status: "failed", error: "not_configured" })) });
     mount();
-    await userEvent.click(screen.getByTestId("open-send-to-owner"));
     await screen.findByTestId("send-entry-email");
     await userEvent.type(screen.getByLabelText("Message (optional)"), "Hej");
     await userEvent.click(screen.getByTestId("send-entry-email"));
@@ -82,20 +79,16 @@ describe("send to owner", () => {
     expect(screen.getAllByTestId("entry-email")[0].textContent).toContain("Not sent");
   });
 
-  it("asks for an address when the owner has none, and cannot send without one", async () => {
+  it("says the owner has no address on file, and cannot send", async () => {
     backend({ draft: draft({ to: "" }) });
     mount();
-    await userEvent.click(screen.getByTestId("open-send-to-owner"));
     expect(await screen.findByTestId("no-owner-email")).toBeTruthy();
     expect((screen.getByTestId("send-entry-email") as HTMLButtonElement).disabled).toBe(true);
-    await userEvent.type(screen.getByLabelText("Send to"), "ny@example.test");
-    expect((screen.getByTestId("send-entry-email") as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("shows a refusal (a daily limit, a bad address) next to the form", async () => {
     backend({ send: { ok: false, error: normalizeError(429, { detail: { code: "rate_limited", message: "This organization has sent as many emails as are allowed in a day. Try again tomorrow." } }) } });
     mount();
-    await userEvent.click(screen.getByTestId("open-send-to-owner"));
     await screen.findByTestId("send-entry-email");
     await userEvent.click(screen.getByTestId("send-entry-email"));
     expect(await screen.findByText(/as many emails as are allowed in a day/)).toBeTruthy();
@@ -104,7 +97,6 @@ describe("send to owner", () => {
   it("says so when the entry cannot be opened for sending", async () => {
     mocked.mockResolvedValue({ ok: false, error: normalizeError(409, { detail: { code: "journal_entry_not_final", message: "Only a finalized entry can be emailed" } }) } as never);
     mount();
-    await userEvent.click(screen.getByTestId("open-send-to-owner"));
     expect(await screen.findByText("Only a finalized entry can be emailed")).toBeTruthy();
     expect(screen.queryByTestId("send-entry-email")).toBeNull();
   });

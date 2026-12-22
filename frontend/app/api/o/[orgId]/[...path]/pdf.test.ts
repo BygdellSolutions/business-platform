@@ -125,6 +125,15 @@ describe("a valid PDF", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-disposition")).toBe(`attachment; filename="${filename}"`);
   });
+
+  it("passes a journal entry's readable name on, with its UTF-8 form", async () => {
+    const given = "attachment; filename=\"Journalanteckning nr 2 - Alvan.pdf\"; filename*=UTF-8''Journalanteckning%20nr%202%20-%20%C3%84lvan.pdf";
+    fetchMock.mockResolvedValue(pdfResponse({ headers: { "content-disposition": given } }));
+
+    const response = await call("GET");
+
+    expect(response.headers.get("content-disposition")).toBe(given);
+  });
 });
 
 describe("a response that is not that PDF", () => {
