@@ -127,6 +127,41 @@ def test_goods_received_returns_ticked_lines_to_stock_at_most_what_was_delivered
     assert client.get(f"/api/items/{product.id}/stock", headers=sales.headers).json()["on_hand"] == "4.000"
 
 
+def _stocked_invoice(client: TestClient, db_session: Session, sales, quantity="4"):
+    product = make_item(db_session, sales.org, name="Liniment", type=ItemType.PRODUCT, unit="pcs", price_ex_vat="120.00", track_stock=True)
+    assert client.post(f"/api/items/{product.id}/stock", json={"kind": "count", "quantity": "10", "note": "Count"}, headers=sales.headers).status_code == 201
+    line = {"item": product, "description": "Liniment", "unit": "pcs", "quantity": quantity, "unit_price_ex_vat": "120.00", "vat_rate": "25.00"}
+    tx = completed(db_session, sales.org, sales.billing, lines=[line], status="draft")
+    assert client.post(f"/api/transactions/{tx.id}/complete", headers=sales.headers).status_code == 200
+    return product, issue(client, sales.headers, draft_invoice(client, sales.headers, tx))
+
+
+def test_a_line_listed_twice_in_goods_received_is_refused_and_returns_nothing_to_stock(client: TestClient, db_session: Session, sales):
+    product, invoice = _stocked_invoice(client, db_session, sales)
+    case = _open(client, sales.headers, invoice, quantity="2").json()["returns"][0]
+    line_id = invoice["lines"][0]["id"]
+
+    response = _step(client, sales.headers, invoice, case["id"], "goods-received", {"to_stock": [line_id, line_id]})
+
+    assert response.status_code == 422
+    assert client.get(f"/api/items/{product.id}/stock", headers=sales.headers).json()["on_hand"] == "6.000"
+
+
+def test_a_credit_note_does_not_return_to_stock_again_what_goods_received_already_returned(client: TestClient, db_session: Session, sales):
+    product, invoice = _stocked_invoice(client, db_session, sales)  # 4 delivered, 2 returned: the aggregate cap alone would allow a second 2
+    line_id = invoice["lines"][0]["id"]
+    case = _open(client, sales.headers, invoice, quantity="2").json()["returns"][0]
+    assert _step(client, sales.headers, invoice, case["id"], "goods-received", {"to_stock": [line_id]}).status_code == 200
+    assert _step(client, sales.headers, invoice, case["id"], "approve").status_code == 200
+
+    body = {"reason": "Return", "return_id": case["id"], "lines": [{"invoice_line_id": line_id, "quantity": "2", "returned_to_stock": True}]}
+    note = client.post(f"/api/invoices/{invoice['id']}/credit-notes", json=body, headers=sales.headers)
+
+    assert note.status_code == 201, note.text
+    assert note.json()["lines"][0]["returned_to_stock"] is False
+    assert client.get(f"/api/items/{product.id}/stock", headers=sales.headers).json()["on_hand"] == "8.000"  # 10 - 4 sold + 2 back, once
+
+
 def test_an_untracked_line_cannot_go_back_into_stock(client: TestClient, db_session: Session, sales):
     invoice = _issued(client, db_session, sales)
     case = _open(client, sales.headers, invoice).json()["returns"][0]

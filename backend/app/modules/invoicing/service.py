@@ -41,6 +41,7 @@ from app.models import Customer, Organization, User
 from app.modules.custom_fields import service as custom_fields
 from app.modules.invoicing import delivery, numbering, snapshots
 from app.modules.invoicing import credits, payments, returns, sent
+from app.modules.invoicing.pdf.document import MAX_LINES as MAX_PDF_LINES
 from app.modules.invoicing.models import (
     Invoice,
     InvoiceHold,
@@ -233,6 +234,8 @@ def create_draft(db: Session, ctx: TenantContext, payload: InvoiceCreate) -> uui
             nothing,
         )
     flat_parts = [part for t in ordered for part in parts_of[t.id]]
+    if len(flat_parts) > MAX_PDF_LINES:  # a longer invoice could be issued but never printed or emailed
+        raise conflict("invoice_too_long", f"An invoice holds at most {MAX_PDF_LINES} lines; this one would have {len(flat_parts)}. Invoice fewer orders at a time.", [t.id for t in ordered])
     complete = delivery.completes(db, ctx, ordered, lines_of, parts_of)
 
     # 13. Totals are plain sums of the stored amounts; for whole lines, Sales' own totals must agree.

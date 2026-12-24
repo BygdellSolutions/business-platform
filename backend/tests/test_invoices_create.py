@@ -161,6 +161,17 @@ def test_duplicate_and_too_many_ids_are_refused(client, db_session, sales):
     assert counts(db_session) == (0, 0, 0, 0)
 
 
+def test_a_draft_longer_than_the_pdf_can_hold_is_refused_and_creates_nothing(client, db_session, sales, monkeypatch):
+    from app.modules.invoicing import service
+
+    monkeypatch.setattr(service, "MAX_PDF_LINES", 1)
+    line = {"description": "Liniment", "unit": "pcs", "quantity": "1", "unit_price_ex_vat": "100.00", "vat_rate": "25.00"}
+    tx = completed(db_session, sales.org, sales.billing, lines=[line, line])
+    response = post(client, sales.headers, [tx.id])
+    assert response.status_code == 409 and response.json()["detail"]["code"] == "invoice_too_long"
+    assert counts(db_session) == (0, 0, 0, 0)
+
+
 def test_header_fields_default_and_validate(client, db_session, sales):
     tx, other = completed(db_session, sales.org, sales.billing), completed(db_session, sales.org, sales.billing)
 

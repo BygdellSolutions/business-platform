@@ -22,7 +22,7 @@ from app.core.tenant import TenantContext
 from app.core.tenant_scope import get_scoped_or_404, reference_error, scoped_select
 from app.models import Organization, User
 from app.modules.invoicing import numbering, snapshots
-from app.modules.invoicing.models import CreditNote, CreditNoteLine, CreditNoteVatRow, Invoice, InvoiceLine, InvoiceStatus
+from app.modules.invoicing.models import CreditNote, CreditNoteLine, CreditNoteVatRow, Invoice, InvoiceLine, InvoiceReturnLine, InvoiceStatus
 from app.modules.invoicing.schemas import CreditNoteCreate, CreditNoteLineRead, CreditNoteRead, CreditNoteSummary, VatRowRead
 from app.modules.sales.pricing import calculate_line
 
@@ -81,8 +81,13 @@ def create_credit_note(db: Session, ctx: TenantContext, invoice_id: uuid.UUID, p
         )
     from app.modules.invoicing import returns  # returns reads credited quantities from here
 
+    back_in_stock: set[uuid.UUID] = set()  # lines whose goods already went back into stock when the return case was marked received
     if payload.return_id is not None:
-        returns.lock_approved(db, ctx, invoice.id, payload.return_id)
+        case = returns.lock_approved(db, ctx, invoice.id, payload.return_id)
+        back_in_stock = {
+            row.invoice_line_id
+            for row in db.scalars(scoped_select(InvoiceReturnLine, ctx).where(InvoiceReturnLine.return_id == case.id, InvoiceReturnLine.returned_to_stock.is_(True)))
+        }
     lines = {line.id: line for line in db.scalars(scoped_select(InvoiceLine, ctx).where(InvoiceLine.invoice_id == invoice.id))}
     so_far = _credited_so_far(db, ctx.organization_id, list(lines))
     # Checked before anything is written: what Inventory says can still go back into stock per line (absent: no stock).
@@ -122,8 +127,8 @@ def create_credit_note(db: Session, ctx: TenantContext, invoice_id: uuid.UUID, p
                 returned_to_stock=requested.returned_to_stock,
             )
         )
-        # The tick means something only for a line with stock to return; on any other line it is ignored.
-        returned = requested.returned_to_stock and line.source_line_id in returnable
+        # The tick means something only for a line with stock to return, and not again for goods the return case already put back; on any other line it is ignored.
+        returned = requested.returned_to_stock and line.source_line_id in returnable and line.id not in back_in_stock
         if returned:
             if requested.quantity > returnable[line.source_line_id]:
                 left_in_stock = returnable[line.source_line_id]
