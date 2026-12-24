@@ -65,7 +65,8 @@ def send_message(
     now = clock.utcnow()
     since = support.window_start(now)
     limit = settings.support_tickets_per_hour
-    rate_limit.enforce("support", f"s:{source}", limit, window=3600.0)
+    # A signed-in sender has their own budget, so anonymous traffic on a shared source (client addresses not trusted) cannot use it up.
+    rate_limit.enforce("support", f"u:{user.id}" if user else f"s:{source}", limit, window=3600.0)
     if support.count_since(db, since, email_lower=payload.email.lower()) >= limit:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail={"code": "rate_limited", "message": "You have sent several messages already. Wait a while and try again."}, headers={"Retry-After": "3600"})
     if support.count_since(db, since) >= settings.support_tickets_global_per_hour:

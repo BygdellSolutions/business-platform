@@ -46,7 +46,9 @@ def check_login(db: Session, now: datetime, source: str, ident_hash: str) -> Log
     since = now - timedelta(seconds=window)
     count = security_events.count_recent
 
-    if count(db, "login_failure", since, settings.throttle_source_max_failures, source=source) >= settings.throttle_source_max_failures:
+    # A source that has signed in as this person before is not held to the per-source cap (the pair cap below still bounds it): with one
+    # shared source (client addresses not trusted) the cap would otherwise lock every user out because of one attacker.
+    if count(db, "login_failure", since, settings.throttle_source_max_failures, source=source) >= settings.throttle_source_max_failures and not _known_source(db, now, source, ident_hash):
         raise Throttled(window)
     if count(db, "login_failure", since, settings.throttle_pair_max_failures, source=source, ident_hash=ident_hash) >= settings.throttle_pair_max_failures:
         raise Throttled(window)

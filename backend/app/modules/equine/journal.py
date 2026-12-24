@@ -292,6 +292,15 @@ def add_correction(
         )
     if not _may_change(ctx, entry):
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only the author, an admin or an owner may add a correction to this entry")
+    # Capped at the size the PDF can hold (the entry is locked, so two requests cannot both pass): a larger entry could never be printed or emailed.
+    count, characters = db.execute(
+        select(func.count(), func.coalesce(func.sum(func.length(HorseJournalCorrection.body)), 0)).where(HorseJournalCorrection.entry_id == entry.id)
+    ).one()
+    if count >= journal_pdf.MAX_CORRECTIONS or characters + len(payload.body) > journal_pdf.MAX_CORRECTION_CHARACTERS:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail={"code": "journal_corrections_full", "message": "This entry has as many corrections as the PDF can hold. Add a new journal entry instead."},
+        )
     # Authors are set on the INSERT: the table is append-only, so a later stamping UPDATE would be refused.
     correction = create_scoped(db, ctx, HorseJournalCorrection, entry_id=entry.id, body=payload.body, created_by=ctx.user.id, updated_by=ctx.user.id, created_at=datetime.now(timezone.utc))
     audit.created(db, ctx, correction, "horse_journal_correction", context=("horse", horse_id), fields=())

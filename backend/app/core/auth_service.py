@@ -316,13 +316,10 @@ def redeem_setup(db: Session, *, token: str, password: str, name: str | None = N
     so they sign in with the new password and their code.
     """
     now = clock.utcnow()
-    throttle.check_source_failures(db, now, "setup_failure", settings.setup_source_max_failures, source)
     problem = passwords.policy_problem(password)
     if problem is not None:
         raise PasswordProblem(problem)
-    if not looks_like_token(token):
-        raise _setup_failure(db, now, source)
-    token_hash = hash_token(token)
+    token_hash = hash_token(token) if looks_like_token(token) else None
 
     def live():
         return (
@@ -332,7 +329,10 @@ def redeem_setup(db: Session, *, token: str, password: str, name: str | None = N
             UserSetupToken.expires_at > now,
         )
 
-    if db.scalar(select(UserSetupToken.id).where(*live())) is None:
+    # Only a request WITHOUT a live link is held to the per-source budget: a live link is a secret nobody can guess, and checked first
+    # the budget (one shared source while client addresses are not trusted) would let anyone lock every user out of their own link.
+    if token_hash is None or db.scalar(select(UserSetupToken.id).where(*live())) is None:
+        throttle.check_source_failures(db, now, "setup_failure", settings.setup_source_max_failures, source)
         raise _setup_failure(db, now, source)
 
     with admission.slot():

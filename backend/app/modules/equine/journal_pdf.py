@@ -36,6 +36,8 @@ PICTURES = {2: ("horse-v2.png", 1000, 711)}
 PICTURE_WIDTH = A4[0] - 2 * 18 * mm - 12  # the full text width (18 mm margins, the frame's 6 pt padding each side): as large as the page allows, one side per page
 MAX_TEXT_CHARACTERS = 2_000_000  # defensive: the entry text and every correction together
 MAX_CORRECTIONS = 1_000
+# Corrections may use half the text budget: the entry's own text, mark notes and author names stay far below the other half.
+MAX_CORRECTION_CHARACTERS = MAX_TEXT_CHARACTERS // 2
 LOGO_MAX_WIDTH = 60 * mm
 LOGO_MAX_HEIGHT = 22 * mm
 ACCENT = colors.HexColor("#1f4e5f")

@@ -439,6 +439,13 @@ class GoodsReceived(BaseModel):
     to_stock: list[uuid.UUID] = Field(default_factory=list, max_length=500)
     note: NoteText | None = None
 
+    @field_validator("to_stock")
+    @classmethod
+    def each_line_once(cls, value: list[uuid.UUID]) -> list[uuid.UUID]:
+        if len(set(value)) != len(value):
+            raise ValueError("each invoice line may be listed once")
+        return value
+
 
 class ReturnStep(BaseModel):
     model_config = ConfigDict(extra="forbid")

@@ -367,6 +367,23 @@ def test_a_correction_is_added_to_a_finalized_entry_by_its_author_an_admin_or_an
     assert client.get(_url(horse, final), headers=people["employee"]).json()["can_correct"] is True
 
 
+def test_an_entry_takes_no_more_corrections_than_the_pdf_can_hold(client: TestClient, world, monkeypatch):
+    from app.modules.equine import journal_pdf
+
+    monkeypatch.setattr(journal_pdf, "MAX_CORRECTIONS", 2)
+    monkeypatch.setattr(journal_pdf, "MAX_CORRECTION_CHARACTERS", 10)
+    _, horse, people = world
+    final = _finalized(client, horse, people["owner"], body="Original")
+    add = lambda body: client.post(_url(horse, final, "/corrections"), json={"body": body}, headers=people["owner"])
+
+    assert add("12345").status_code == 201
+    too_long = add("1234567")  # 5 + 7 characters is over the budget of 10
+    assert too_long.status_code == 409 and too_long.json()["detail"]["code"] == "journal_corrections_full"
+    assert add("12345").status_code == 201
+    assert add("1").status_code == 409  # the count is full
+    assert len(client.get(_url(horse, final), headers=people["owner"]).json()["corrections"]) == 2
+
+
 def test_only_the_right_people_can_correct_and_only_a_finalized_entry(client: TestClient, world):
     _, horse, people = world
     final = _finalized(client, horse, people["employee"], body="Original")

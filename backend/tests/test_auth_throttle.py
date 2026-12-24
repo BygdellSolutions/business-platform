@@ -92,6 +92,17 @@ def test_the_source_limit_stops_password_spraying_across_accounts(session_client
     assert login(session_client, login_user(db_session).email, PASSWORD, headers=src("203.0.113.6")).status_code == 200
 
 
+def test_a_source_that_signed_in_as_a_person_before_is_not_locked_out_by_the_source_limit(session_client, db_session, monkeypatch):
+    set_limits(monkeypatch, throttle_source_max_failures=6)
+    user = login_user(db_session)
+    assert login(session_client, user.email, PASSWORD, headers=src("203.0.113.5")).status_code == 200
+    for i in range(8):
+        fail(session_client, f"victim{i}@tests.invalid", "203.0.113.5")  # strangers on the same (shared) source use up its budget
+
+    assert fail(session_client, "new@tests.invalid", "203.0.113.5").status_code == 429  # an unknown person is still held back
+    assert login(session_client, user.email, PASSWORD, headers=src("203.0.113.5")).status_code == 200
+
+
 # --- per identifier across sources ---------------------------------------------------------------------------------------------------------------
 
 

@@ -238,6 +238,13 @@ def test_failed_redemptions_are_throttled_per_source_and_recorded_without_the_to
     assert "Q" * 43 not in " ".join(str(v) for row in db_session.execute(text("select * from security_events")) for v in row)
 
 
+def test_a_live_link_still_works_when_the_source_has_used_up_its_failures(session_client, db_session, monkeypatch):
+    monkeypatch.setattr(settings, "setup_source_max_failures", 3)  # one shared source: strangers' garbage must not lock out a real link
+    token = bootstrap(db_session)
+    assert [redeem(session_client, "Q" * 43).status_code for _ in range(4)] == [400, 400, 400, 429]
+    assert redeem(session_client, token).status_code == 200
+
+
 def test_the_setup_endpoint_does_not_exist_outside_session_mode(session_client, db_session, monkeypatch):
     token = bootstrap(db_session)
     monkeypatch.setattr(settings, "auth_mode", "dev")
