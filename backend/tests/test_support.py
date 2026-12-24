@@ -140,6 +140,13 @@ def test_one_address_can_write_only_a_few_times_an_hour(client: TestClient, db_s
     assert len(tickets(db_session)) == 2  # a refused request keeps nothing
 
 
+def test_anonymous_senders_using_up_the_source_do_not_stop_a_signed_in_sender(client: TestClient, db_session: Session, monkeypatch):
+    monkeypatch.setattr(settings, "support_tickets_per_hour", 2)
+    assert [send(client, {**BODY, "email": f"anon{i}@example.test"}).status_code for i in range(3)] == [201, 201, 429]  # one shared source
+    user = make_user(db_session, name="Tina Therapist")
+    assert send(client, headers={"X-Dev-User-Email": user.email}).status_code == 201
+
+
 def test_one_address_is_limited_even_from_other_sources(client: TestClient, db_session: Session, monkeypatch):
     monkeypatch.setattr(settings, "support_tickets_per_hour", 2)
     for _ in range(2):
