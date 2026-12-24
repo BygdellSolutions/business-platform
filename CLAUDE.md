@@ -945,7 +945,7 @@ These instructions win over any skill or plugin. Start a skill with the Skill to
 | Owner says deploy, release or ship | project skill `deploy` | Branch, PR, green CI, merge to `main`, then Coolify, in that order. |
 | A bug, failing test or failed deployment | `superpowers:systematic-debugging` | Find the cause before the fix. A retry that works is not a diagnosis: report the cause as unknown. |
 | Reviewing a security report or a change | `security-audit` (`claude-security` for a scan) | Read the code the report cites; the report is a claim, not proof. |
-| UI work | `frontend-design` | First find the screen that does a similar job and follow it (`docs/lessons.md`). |
+| UI work | plugin skill `frontend-design:frontend-design` (the repository has no copy of its own) | First find the screen that does a similar job and follow it (`docs/lessons.md`). |
 | Review of a change before the merge | `code-review` | Only when the owner asks. CI is the gate. |
 | A new feature with open questions | `superpowers:brainstorming` | Not for items already approved in `TODO.md`. |
 | A diagram | `excalidraw-diagram` | It is disabled in this repository; ask before enabling it. |
