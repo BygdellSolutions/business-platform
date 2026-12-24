@@ -60,6 +60,19 @@ def test_keys_are_independent_and_the_number_of_keys_is_bounded(fresh_state):
     assert len(window._hits) == 3  # the oldest keys were forgotten: memory stays bounded
 
 
+def test_a_strict_window_refuses_new_keys_when_full_instead_of_forgetting_a_budget_in_use(fresh_state):
+    window = rate_limit.SlidingWindow(max_keys=2, strict=True)
+    for _ in range(3):
+        window.hit("victim", 3, 3600)
+    window.hit("filler", 3, 3600)
+
+    assert window.hit("another", 3, 3600) is not None  # full of live keys: refused
+    assert window.hit("victim", 3, 3600) is not None  # and the victim's spent budget was not forgotten
+
+    fresh_state[0] += 3601  # the window has passed: old keys can be forgotten again
+    assert window.hit("another", 3, 3600) is None
+
+
 # --- through the application ---------------------------------------------------------------------------------------------------------------------
 
 

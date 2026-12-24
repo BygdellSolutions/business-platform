@@ -29,8 +29,11 @@ clock = time.monotonic  # a seam: tests replace it instead of sleeping
 
 
 class SlidingWindow:
-    def __init__(self, max_keys: int = MAX_KEYS) -> None:
+    def __init__(self, max_keys: int = MAX_KEYS, *, strict: bool = False) -> None:
+        # strict: when full of keys still inside their window, refuse a NEW key instead of forgetting the oldest one (forgetting
+        # gives that key a fresh budget). For a budget that protects a third party, like emails to an address.
         self._max_keys = max_keys
+        self._strict = strict
         self._hits: OrderedDict[str, deque[float]] = OrderedDict()
         self._lock = threading.Lock()
 
@@ -40,9 +43,12 @@ class SlidingWindow:
         with self._lock:
             recent = self._hits.get(key)
             if recent is None:
-                recent = self._hits[key] = deque()
-                if len(self._hits) > self._max_keys:
+                if len(self._hits) >= self._max_keys:
+                    oldest = next(iter(self._hits.values()))  # the least recently used key: if its last hit is live, every key is
+                    if self._strict and oldest and oldest[-1] > now - window:
+                        return max(1, int(oldest[-1] + window - now) + 1)
                     self._hits.popitem(last=False)
+                recent = self._hits[key] = deque()
             else:
                 self._hits.move_to_end(key)
             while recent and recent[0] <= now - window:
@@ -57,7 +63,7 @@ class SlidingWindow:
             self._hits.clear()
 
 
-_windows = {"user": SlidingWindow(), "org": SlidingWindow(), "heavy": SlidingWindow(), "export": SlidingWindow(), "support": SlidingWindow(), "reset": SlidingWindow(), "reset_email": SlidingWindow(), "reset_email_retry": SlidingWindow()}
+_windows = {"user": SlidingWindow(), "org": SlidingWindow(), "heavy": SlidingWindow(), "export": SlidingWindow(), "support": SlidingWindow(), "reset": SlidingWindow(), "reset_email": SlidingWindow(strict=True), "reset_email_retry": SlidingWindow(strict=True)}
 
 
 def enforce(bucket: str, key: str, limit: int, window: float = WINDOW_SECONDS) -> None:
