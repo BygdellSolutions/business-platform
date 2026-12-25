@@ -100,12 +100,12 @@ def owed(db: Session, invoice: Invoice) -> Decimal:
 
 
 def unpaid_reminder_fee(db: Session, invoice: Invoice) -> Decimal:
-    """The fee of the latest reminder that went out (or may have), less the reminder fees already paid. Nothing once credit notes
-    leave nothing owed."""
+    """The fee of the latest reminder that went out (or may have), less the reminder fees paid since it was sent: each reminder
+    asks for its own fee. Nothing once credit notes leave nothing owed."""
     if owed(db, invoice) <= 0:
         return ZERO
-    asked = db.scalar(
-        select(InvoiceEmail.reminder_fee)
+    latest = db.execute(
+        select(InvoiceEmail.reminder_fee, InvoiceEmail.created_at)
         .where(
             InvoiceEmail.organization_id == invoice.organization_id,
             InvoiceEmail.invoice_id == invoice.id,
@@ -114,13 +114,18 @@ def unpaid_reminder_fee(db: Session, invoice: Invoice) -> Decimal:
         )
         .order_by(InvoiceEmail.created_at.desc(), InvoiceEmail.id.desc())
         .limit(1)
-    )
+    ).first()
+    if latest is None or latest.reminder_fee is None:
+        return ZERO
     paid = db.scalar(
         select(func.coalesce(func.sum(InvoicePayment.fee_amount), 0)).where(
-            InvoicePayment.organization_id == invoice.organization_id, InvoicePayment.invoice_id == invoice.id
+            InvoicePayment.organization_id == invoice.organization_id,
+            InvoicePayment.invoice_id == invoice.id,
+            InvoicePayment.created_at >= latest.created_at,
         )
     )
-    return max((asked or ZERO) - paid, ZERO)
+    # capped: reversing a fee paid before this reminder makes the sum negative, and no reminder asked for more than its own fee
+    return min(max(latest.reminder_fee - paid, ZERO), latest.reminder_fee)
 
 
 def paid_sum_expression():

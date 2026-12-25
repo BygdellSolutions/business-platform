@@ -225,3 +225,18 @@ def test_a_fully_credited_invoice_takes_no_reminder_fee(client: TestClient, db_s
 
     assert _fee_unpaid(client, sales.headers, invoice) == "0.00"
     assert _pay(client, sales.headers, invoice, "0", fee_amount="60").json()["detail"][0]["type"] == "payment.fee_too_much"
+
+
+def test_a_new_reminder_after_a_paid_fee_can_be_paid_too(client: TestClient, db_session: Session, sales, monkeypatch):
+    FakeProvider(monkeypatch)
+    invoice = _issued(client, db_session, sales)
+    _reminder(client, sales.headers, invoice, "60")
+    first = _pay(client, sales.headers, invoice, "0", fee_amount="60").json()["payments"][0]["id"]
+    _reminder(client, sales.headers, invoice, "60")  # its PDF asks for the fee again, so it must be possible to record it
+
+    assert _fee_unpaid(client, sales.headers, invoice) == "60.00"
+
+    # reversing the older fee afterwards never asks for more than the latest reminder did
+    client.post(f"/api/invoices/{invoice['id']}/payments/{first}/reverse", json={}, headers=sales.headers)
+    assert _fee_unpaid(client, sales.headers, invoice) == "60.00"
+    assert _pay(client, sales.headers, invoice, "0", fee_amount="60").status_code == 201
