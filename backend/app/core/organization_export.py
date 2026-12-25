@@ -54,6 +54,7 @@ EXPORTED_TABLES = tuple(table for table in reversed(TABLES_IN_DELETE_ORDER) if t
 
 README = """This is a complete copy of the data of one organization, taken from business-platform.
 
+organization.json       the organization's own settings (names, address, payment details, email texts)
 data/<table>.jsonl      one JSON object per line: every row of that table that belongs to the organization
 members.jsonl           who has access (name, email, role); never a password or any other credential
 invoices/*.pdf          the stored PDF of every issued invoice (file names: invoice number, template version, short id)
@@ -165,6 +166,9 @@ def stream_export(*, organization_id: uuid.UUID, organization_name: str, now: da
         db.execute(text(f"SET LOCAL idle_in_transaction_session_timeout = {EXPORT_IDLE_TIMEOUT_MS}"))
 
         yield from write("README.txt", iter([README.encode("utf-8")]))
+        # The organization's own row is not a tenant table (no organization_id), so the loop below does not reach it.
+        own = db.scalar(text("SELECT to_jsonb(o)::text FROM organizations o WHERE o.id = :org"), {"org": organization_id})
+        yield from write("organization.json", iter([own.encode("utf-8")]))
         for table in EXPORTED_TABLES:
             yield from write(f"data/{table}.jsonl", lines(table, _rows(db, table, organization_id)))
 

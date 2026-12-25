@@ -267,3 +267,16 @@ def test_the_archive_name_is_plain_ascii():
     assert organization_export.archive_name("Umeå Häst & Rehab", now).startswith("export-umea-hast-rehab-")
     assert organization_export.archive_name("日本語", now).startswith("export-organization-")
     assert len(organization_export.archive_name("x" * 200, now)) < 70
+
+
+def test_export_holds_the_organizations_own_settings(team, db_session: Session):
+    team.org.bankgiro = "5050-1055"
+    team.org.invoice_email_message = "Tack för din order"
+    other = make_org(db_session, name="Somebody Else AB")
+    db_session.flush()
+
+    raw = archive(download(team)).read("organization.json").decode("utf-8")
+
+    own = json.loads(raw)
+    assert own["id"] == str(team.org.id) and own["bankgiro"] == "5050-1055" and own["invoice_email_message"] == "Tack för din order"
+    assert other.name not in raw
