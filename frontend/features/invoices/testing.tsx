@@ -89,6 +89,7 @@ export function invoice(overrides: Partial<Invoice> = {}): Invoice {
     refund_due_amount: null,
     refunded_amount: null,
     payments: [],
+    reminder_fee_unpaid: money("0.00"),
     credit_notes: [],
     returns: [],
     open_returns: 0,

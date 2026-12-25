@@ -530,6 +530,7 @@ def read_invoice(db: Session, ctx: TenantContext, invoice_id: uuid.UUID) -> Invo
     return InvoiceRead(
         **summary_fields(invoice, len(transactions), paid, credited, refunded),
         payments=payments.list_payments(db, ctx, invoice.id),
+        reminder_fee_unpaid=payments.unpaid_reminder_fee(db, invoice) if invoice.status == InvoiceStatus.ISSUED else Decimal("0.00"),
         credit_notes=credits.credit_note_summaries(db, ctx, invoice.id),
         returns=(cases := returns.list_returns(db, ctx, invoice.id)),
         open_returns=sum(1 for case in cases if case.state in ("requested", "goods_received", "approved")),

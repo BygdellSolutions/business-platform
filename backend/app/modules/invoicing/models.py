@@ -464,14 +464,15 @@ class InvoicePayment(TenantOwned, Base):
         ),
         # A payment is positive and a refund (money paid back) negative; a reversal has the opposite sign of the row it
         # cancels (the service sets it, since a CHECK cannot read the other row).
-        CheckConstraint("amount <> 0", name="ck_invoice_payments_amount_sign"),
+        CheckConstraint("amount <> 0 OR fee_amount <> 0", name="ck_invoice_payments_amount_sign"),
         CheckConstraint("method IN ('" + "', '".join(PAYMENT_METHODS) + "')", name="ck_invoice_payments_method"),
         Index("uq_invoice_payments_reversed_once", "organization_id", "reverses_payment_id", unique=True, postgresql_where=text("reverses_payment_id IS NOT NULL")),
         Index("ix_invoice_payments_invoice", "organization_id", "invoice_id"),
     )
 
     invoice_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
-    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))  # money toward the invoice
+    fee_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"), server_default="0")  # a reminder fee paid, apart from it
     paid_on: Mapped[date] = mapped_column(Date)
     method: Mapped[str] = mapped_column(String(16))
     reference: Mapped[str | None] = mapped_column(String(255))

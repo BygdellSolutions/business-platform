@@ -1300,6 +1300,10 @@ export interface InvoicePayment {
 
   amount: MoneyString;
 
+  /** A reminder fee paid with it, apart from the money toward the invoice. */
+
+  fee_amount: MoneyString;
+
   paid_on: string;
 
   method: string;
@@ -1543,6 +1547,10 @@ export interface InvoiceReturn {
 
 
 export interface Invoice extends InvoiceSummary {
+
+  /** The latest reminder's fee that has not been paid yet. */
+
+  reminder_fee_unpaid: MoneyString;
 
   payments: InvoicePayment[];
 

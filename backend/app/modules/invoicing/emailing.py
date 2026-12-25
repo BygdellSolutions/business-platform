@@ -402,6 +402,7 @@ def email_invoice(
         reminder_due_date=payload.reminder_due_date,
         reminder_fee=fee,
         status="sending",
+        created_at=clock.utcnow(),
     )
     audit.stamp(row, ctx, created=True)
     if reminder:  # keep exactly what was sent, so it can be downloaded again

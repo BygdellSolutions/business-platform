@@ -22,12 +22,13 @@ import { useSortedRows } from "@/lib/use-sorted-rows";
 const SORT_COLUMNS: Record<string, (r: InvoicePayment) => SortValue> = {
   paid_on: (r) => ({ text: r.paid_on }),
   amount: (r) => ({ decimal: r.amount }),
+  fee: (r) => ({ decimal: r.fee_amount }),
   method: (r) => ({ text: r.method }),
   reference: (r) => ({ text: r.reference }),
   recorded: (r) => ({ text: r.created_at }),
 };
 
-const CONTROLS = ["amount", "paid_on", "method", "reference", "note"] as const;
+const CONTROLS = ["amount", "fee_amount", "paid_on", "method", "reference", "note"] as const;
 const DATE = "rounded border border-zinc-400 px-2 py-1 font-normal dark:bg-zinc-900";
 
 const METHOD_LABELS = Object.fromEntries(PAYMENT_METHODS.map((method) => [method.value, method.label]));
@@ -38,7 +39,7 @@ const ZERO = /^0*(?:\.0*)?$/;
  * Payments of an issued invoice, recorded by hand: what is paid and outstanding (after credit notes), every payment,
  * refund and reversal with who recorded it, and, for those who keep the books, a form to record a payment, or a refund
  * when more was paid than is owed after a credit. A row recorded by mistake is reversed, never deleted. The backend
- * refuses more than is outstanding (or due back) and a date in the future.
+ * refuses more than is outstanding (or due back), more than the unpaid reminder fee, and a date in the future.
  */
 export function PaymentsPanel({ invoice, canRecord, today, timeZone, bare = false }: { invoice: Invoice; canRecord: boolean; today: string; timeZone: string | null; bare?: boolean }) {
   const orgId = useOrgId();
@@ -47,19 +48,22 @@ export function PaymentsPanel({ invoice, canRecord, today, timeZone, bare = fals
   const outstanding = invoice.outstanding_amount ?? "0.00";
   const refundDue = invoice.refund_due_amount ?? "0.00";
   const owesRefund = !ZERO.test(refundDue);
-  const [form, setForm] = useState({ amount: owesRefund ? refundDue : outstanding, paid_on: today, method: owesRefund ? "bank_transfer" : "bankgiro", reference: "", note: "" });
+  const feeUnpaid = invoice.reminder_fee_unpaid ?? "0.00";
+  const owesFee = !owesRefund && !ZERO.test(feeUnpaid);
+  const [form, setForm] = useState({ amount: owesRefund ? refundDue : outstanding, fee_amount: feeUnpaid, paid_on: today, method: owesRefund ? "bank_transfer" : "bankgiro", reference: "", note: "" });
   const problems = problemsFrom(error, CONTROLS);
   const set = (key: keyof typeof form) => (value: string) => setForm((current) => ({ ...current, [key]: value }));
 
   const sorted = useSortedRows(invoice.payments, SORT_COLUMNS);
   if (invoice.status !== "issued" || invoice.payment_status === null) return null;
+  const showFees = invoice.payments.some((payment) => !ZERO.test(payment.fee_amount));
 
   async function record(event: FormEvent) {
     event.preventDefault();
-    const body = { amount: form.amount.trim(), paid_on: form.paid_on, method: form.method, reference: blankToNull(form.reference), note: blankToNull(form.note) };
+    const body = { amount: form.amount.trim(), ...(owesFee ? { fee_amount: form.fee_amount.trim() || "0" } : {}), paid_on: form.paid_on, method: form.method, reference: blankToNull(form.reference), note: blankToNull(form.note) };
     const saved = await run(() => apiFetch<Invoice>(orgId, `/invoices/${invoice.id}/${owesRefund ? "refunds" : "payments"}`, { method: "POST", body }));
     if (saved === null) return;
-    setForm({ amount: saved.outstanding_amount ?? "0.00", paid_on: today, method: form.method, reference: "", note: "" });
+    setForm({ amount: saved.outstanding_amount ?? "0.00", fee_amount: saved.reminder_fee_unpaid ?? "0.00", paid_on: today, method: form.method, reference: "", note: "" });
     router.refresh();
   }
 
@@ -103,6 +107,7 @@ export function PaymentsPanel({ invoice, canRecord, today, timeZone, bare = fals
               <tr className="border-b border-zinc-300 dark:border-zinc-700">
                 <SortHeader label="Paid on" {...sorted.header("paid_on")} />
                 <SortHeader label="Amount" {...sorted.header("amount")} align="right" />
+                {showFees && <SortHeader label="Reminder fee" {...sorted.header("fee")} align="right" />}
                 <SortHeader label="Method" {...sorted.header("method")} />
                 <SortHeader label="Reference" {...sorted.header("reference")} />
                 <SortHeader label="Recorded" {...sorted.header("recorded")} />
@@ -116,6 +121,11 @@ export function PaymentsPanel({ invoice, canRecord, today, timeZone, bare = fals
                   <td className="py-1 pr-4 text-right">
                     <DecimalText value={payment.amount} />
                   </td>
+                  {showFees && (
+                    <td className="py-1 pr-4 text-right">
+                      <DecimalText value={payment.fee_amount} />
+                    </td>
+                  )}
                   <td className="py-1 pr-4">
                     {payment.kind === "reversal" ? "Reversal" : payment.kind === "refund" ? `Refund · ${METHOD_LABELS[payment.method] ?? payment.method}` : METHOD_LABELS[payment.method] ?? payment.method}
                     {payment.reversed && <span className="block text-xs text-zinc-500">reversed</span>}
@@ -146,10 +156,11 @@ export function PaymentsPanel({ invoice, canRecord, today, timeZone, bare = fals
           </table>
         </div>
       )}
-      {canRecord && (invoice.payment_status !== "paid" || owesRefund) && (
+      {canRecord && (invoice.payment_status !== "paid" || owesRefund || owesFee) && (
         <form onSubmit={record} noValidate aria-label={owesRefund ? "Record refund" : "Record payment"} className="flex flex-col gap-3">
           <h3 className="font-medium">{owesRefund ? "Record a refund (money paid back)" : "Record a payment"}</h3>
           <DecimalField label={`Amount (${invoice.currency})`} name="amount" value={form.amount} onChange={set("amount")} error={problems.byField.amount} />
+          {owesFee && <DecimalField label={`Reminder fee (${invoice.currency})`} name="fee_amount" value={form.fee_amount} onChange={set("fee_amount")} error={problems.byField.fee_amount} />}
           <label className="flex flex-col gap-1 text-sm font-medium">
             {owesRefund ? "Paid back on" : "Paid on"}
             <input type="date" name="paid_on" value={form.paid_on} max={today} onChange={(event) => set("paid_on")(event.target.value)} className={DATE} />
