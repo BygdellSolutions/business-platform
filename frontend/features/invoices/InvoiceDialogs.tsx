@@ -46,7 +46,8 @@ export function InvoiceDialogs({
 
   const owesRefund = !ZERO.test(invoice.refund_due_amount ?? "0.00");
   const owesPayment = !ZERO.test(invoice.outstanding_amount ?? "0.00");
-  const paymentLabel = canMutate ? (owesRefund ? "Record refund" : owesPayment ? "Record payment" : "Payments") : "Payments";
+  const owesFee = !ZERO.test(invoice.reminder_fee_unpaid ?? "0.00");
+  const paymentLabel = canMutate ? (owesRefund ? "Record refund" : owesPayment || owesFee ? "Record payment" : "Payments") : "Payments";
   const emailLabel = canMutate ? "Send invoice by email" : "Emails sent";
   const showReturns = canMutate || invoice.returns.length > 0;
   const showCredits = canMutate || invoice.credit_notes.length > 0;
@@ -83,7 +84,7 @@ export function InvoiceDialogs({
         <EmailInvoicePanel key={`email-${invoice.id}`} invoiceId={invoice.id} draft={emailDraft} reminder={owesPayment ? (reminderDraft ?? undefined) : undefined} currency={invoice.currency} today={today} canSend={canMutate} emails={emails} timeZone={timeZone} bare />
       </Modal>
       <Modal open={open === "payment"} onClose={close} title={paymentLabel} testId="payments-dialog">
-        <PaymentsPanel key={`payments-${invoice.id}-${invoice.payments.length}-${invoice.credit_notes.length}`} invoice={invoice} canRecord={canMutate} today={today} timeZone={timeZone} bare />
+        <PaymentsPanel key={`payments-${invoice.id}-${invoice.payments.length}-${invoice.credit_notes.length}-${invoice.reminder_fee_unpaid}`} invoice={invoice} canRecord={canMutate} today={today} timeZone={timeZone} bare />
       </Modal>
       {showReturns && (
         <Modal open={open === "returns"} onClose={close} title="Returns" testId="returns-dialog">

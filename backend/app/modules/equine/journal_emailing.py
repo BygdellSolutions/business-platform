@@ -172,16 +172,14 @@ def email_entry(
     sender = f"{sender_local_part(organization.name)}@{settings.journal_email_domain}"
     reply_to = organization.email if organization.email and mail.looks_like_address(organization.email) else ctx.user.email
 
-    outcome = mail.send(
-        mail.EmailMessage(
-            to=[recipient],
-            subject=subject,
-            text=text,
-            reply_to=reply_to,
-            from_address=sender,
-            from_name=organization.name or None,
-            attachments=[mail.Attachment(filename=filename, content=content, type="application/pdf")],
-        )
+    message = mail.EmailMessage(
+        to=[recipient],
+        subject=subject,
+        text=text,
+        reply_to=reply_to,
+        from_address=sender,
+        from_name=organization.name or None,
+        attachments=[mail.Attachment(filename=filename, content=content, type="application/pdf")],
     )
     row = create_scoped(
         db,
@@ -194,10 +192,13 @@ def email_entry(
         subject=subject[:200],
         note=payload.note or None,
         pdf_sha256=hashlib.sha256(content).hexdigest(),
-        status=(outcome.code if outcome.ok else "failed"),
-        error=None if outcome.ok else outcome.code,
+        status="sending",
     )
     audit.stamp(row, ctx, created=True)
+    db.commit()  # on record before it leaves: if this request dies while sending, the person can see it may have gone out
+    outcome = mail.send(message)
+    row.status = outcome.code if outcome.ok else "failed"
+    row.error = None if outcome.ok else outcome.code
     audit.record(
         db,
         ctx,

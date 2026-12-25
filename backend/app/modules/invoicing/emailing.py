@@ -342,15 +342,6 @@ def email_invoice(
     elif payload.reminder_fee is not None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=[{"loc": ["body", "reminder_due_date"], "msg": "A reminder fee needs a new date to pay by.", "type": "value_error"}])
 
-    sent_mod.lock_allowance(db, ctx.organization_id)  # held until the email row is committed below
-    sent_today = sent_mod.emails_since(db, ctx.organization_id, clock.utcnow() - timedelta(days=1))  # invoices and receipts share the allowance
-    if sent_today >= settings.invoice_emails_per_day:
-        raise HTTPException(
-            status.HTTP_429_TOO_MANY_REQUESTS,
-            detail={"code": "rate_limited", "message": "This organization has sent as many invoice emails as are allowed in a day. Try again tomorrow."},
-            headers={"Retry-After": "3600"},
-        )
-
     if reminder:
         # A new document: the invoice as stored, with what is owed, the fee and the new date to pay by (the invoice's own PDF is untouched).
         stored = pdf_service.render_reminder_pdf(
@@ -379,17 +370,24 @@ def email_invoice(
     sender = f"{sender_local_part(organization)}@{settings.invoice_email_domain}"
     reply_to = issuer.get("email") if isinstance(issuer.get("email"), str) and mail.looks_like_address(issuer["email"]) else ctx.user.email
 
-    outcome = mail.send(
-        mail.EmailMessage(
-            to=[payload.to],
-            subject=subject,
-            text=text,
-            reply_to=reply_to,
-            from_address=sender,
-            from_name=organization or None,
-            attachments=[mail.Attachment(filename=stored.filename, content=stored.content, type="application/pdf")],
-        )
+    message = mail.EmailMessage(
+        to=[payload.to],
+        subject=subject,
+        text=text,
+        reply_to=reply_to,
+        from_address=sender,
+        from_name=organization or None,
+        attachments=[mail.Attachment(filename=stored.filename, content=stored.content, type="application/pdf")],
     )
+    sent_mod.lock_allowance(db, ctx.organization_id)  # held until the email row is committed below
+    sent_today = sent_mod.emails_since(db, ctx.organization_id, clock.utcnow() - timedelta(days=1))  # invoices and receipts share the allowance
+    if sent_today >= settings.invoice_emails_per_day:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={"code": "rate_limited", "message": "This organization has sent as many invoice emails as are allowed in a day. Try again tomorrow."},
+            headers={"Retry-After": "3600"},
+        )
+
     row = create_scoped(
         db,
         ctx,
@@ -403,8 +401,8 @@ def email_invoice(
         pdf_sha256=hashlib.sha256(stored.content).hexdigest(),
         reminder_due_date=payload.reminder_due_date,
         reminder_fee=fee,
-        status=(outcome.code if outcome.ok else "failed"),
-        error=None if outcome.ok else outcome.code,
+        status="sending",
+        created_at=clock.utcnow(),
     )
     audit.stamp(row, ctx, created=True)
     if reminder:  # keep exactly what was sent, so it can be downloaded again
@@ -421,6 +419,10 @@ def email_invoice(
             template_version=render.TEMPLATE_VERSION,
             source_sha256=stored.source_sha256,
         )
+    db.commit()  # on record before it leaves: if this request dies while sending, the person can see it may have gone out
+    outcome = mail.send(message)
+    row.status = outcome.code if outcome.ok else "failed"
+    row.error = None if outcome.ok else outcome.code
     audit.record(
         db,
         ctx,

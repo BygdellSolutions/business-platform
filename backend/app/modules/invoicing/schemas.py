@@ -3,7 +3,7 @@ from decimal import Decimal
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator, ValidationInfo
 
 from app.modules.invoicing.models import InvoiceStatus
 from app.schemas.customer import CustomerRef
@@ -185,6 +185,7 @@ class InvoiceSummary(BaseModel):
 class InvoicePaymentRead(BaseModel):
     id: uuid.UUID
     amount: MoneyOut
+    fee_amount: MoneyOut
     paid_on: date
     method: str
     reference: str | None
@@ -206,6 +207,7 @@ class PaymentCreate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    fee_amount: MoneyIn = Decimal("0.00")  # before `amount`, whose check needs it
     amount: MoneyIn
     paid_on: date
     method: PaymentMethod
@@ -214,8 +216,9 @@ class PaymentCreate(BaseModel):
 
     @field_validator("amount")
     @classmethod
-    def positive(cls, value):
-        if value <= 0:
+    def positive(cls, value, info: ValidationInfo):
+        # zero only when the money is all reminder fee
+        if value <= 0 and not info.data.get("fee_amount"):
             raise ValueError("must be greater than zero")
         return value
 
@@ -258,6 +261,8 @@ class InvoiceRead(InvoiceSummary):
     lines: list[InvoiceLineRead]
     vat_breakdown: list[VatRowRead]
     payments: list[InvoicePaymentRead] = []
+    # The latest reminder's fee that has not been paid yet.
+    reminder_fee_unpaid: MoneyOut = Decimal("0.00")
     credit_notes: list["CreditNoteSummary"] = []
     returns: list["ReturnRead"] = []
 

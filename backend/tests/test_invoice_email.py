@@ -14,7 +14,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.core import email as mail
-from app.core import rate_limit
+from app.core import email_allowance, rate_limit
 from app.core.config import settings
 from app.models import Role
 from app.modules.invoicing import emailing
@@ -322,3 +322,65 @@ def test_the_daily_allowance_is_counted_by_one_sender_at_a_time():
         first.rollback()
         assert second.scalar(probe, {"key": f"email-allowance:{org_id}"}) is True
         second.rollback()
+
+
+# --- on record before it is sent ----------------------------------------------------------------------------------------------------------
+
+
+def dies_while_sending(db: Session, monkeypatch, model) -> list:
+    """Make the request die in the middle of sending. Returns what happened around the daily-allowance lock: the lock, each commit with
+    the email rows it would keep, and the send."""
+    events: list = []
+    lock, commit = email_allowance.lock, db.commit
+
+    def locking(session, organization_id):
+        events.append("lock")
+        lock(session, organization_id)
+
+    def committing():
+        events.append(("commit", list(session_statuses())))
+        commit()
+
+    def session_statuses():
+        return db.scalars(select(model.status)).all()
+
+    def send_and_die(message):
+        events.append("send")
+        raise RuntimeError("died while sending")
+
+    monkeypatch.setattr(email_allowance, "lock", locking)
+    monkeypatch.setattr(db, "commit", committing)
+    monkeypatch.setattr(mail, "send", send_and_die)
+    return events
+
+
+# The first commit after the lock keeps the row, so a parallel sender counts it, and the send comes after that.
+RECORDED_THEN_SENT = ["lock", ("commit", ["sending"]), "send"]
+
+
+@pytest.mark.parametrize("reminder", [False, True])
+def test_the_email_is_on_record_before_the_mail_service_is_called(client: TestClient, db_session: Session, monkeypatch, reminder):
+    two = Two(db_session)
+    invoice = issued(db_session, client, two.a, two.a_org, customer=two.a_customer)
+    body = {**GOOD, "reminder_due_date": "2099-01-01"} if reminder else GOOD
+    events = dies_while_sending(db_session, monkeypatch, InvoiceEmail)
+
+    with pytest.raises(RuntimeError):
+        send(client, two.a, invoice, body)
+
+    assert events[-3:] == RECORDED_THEN_SENT
+    listed = client.get(f"{INVOICES}/{invoice['id']}/emails", headers=two.a).json()
+    assert [row["status"] for row in listed] == ["sending"]
+
+
+def test_an_email_stuck_as_sending_counts_toward_the_days_allowance(client: TestClient, db_session: Session, monkeypatch):
+    two = Two(db_session)
+    invoice = issued(db_session, client, two.a, two.a_org, customer=two.a_customer)
+    monkeypatch.setattr(settings, "invoice_emails_per_day", 1)
+    dies_while_sending(db_session, monkeypatch, InvoiceEmail)
+    with pytest.raises(RuntimeError):
+        send(client, two.a, invoice)
+
+    second = send(client, two.a, invoice)
+
+    assert second.status_code == 429 and second.json()["detail"]["code"] == "rate_limited"

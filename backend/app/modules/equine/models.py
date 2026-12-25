@@ -231,7 +231,7 @@ class JournalEmail(TenantOwned, Authored, Base):
             ["organization_id", "entry_id"], ["horse_journal_entries.organization_id", "horse_journal_entries.id"],
             ondelete="RESTRICT", name="fk_journal_emails_entry_same_organization",
         ),
-        CheckConstraint("status IN ('sent', 'queued', 'failed')", name="ck_journal_emails_status"),
+        CheckConstraint("status IN ('sending', 'sent', 'queued', 'failed')", name="ck_journal_emails_status"),
         CheckConstraint("pdf_sha256 ~ '^[0-9a-f]{64}$'", name="ck_journal_emails_hash_shape"),
         Index("ix_journal_emails_entry", "organization_id", "entry_id", "created_at"),
         Index("ix_journal_emails_organization_created", "organization_id", "created_at"),

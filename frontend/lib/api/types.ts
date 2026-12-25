@@ -1300,6 +1300,10 @@ export interface InvoicePayment {
 
   amount: MoneyString;
 
+  /** A reminder fee paid with it, apart from the money toward the invoice. */
+
+  fee_amount: MoneyString;
+
   paid_on: string;
 
   method: string;
@@ -1543,6 +1547,10 @@ export interface InvoiceReturn {
 
 
 export interface Invoice extends InvoiceSummary {
+
+  /** The latest reminder's fee that has not been paid yet. */
+
+  reminder_fee_unpaid: MoneyString;
 
   payments: InvoicePayment[];
 
@@ -2026,9 +2034,9 @@ export interface InvoiceEmailLog {
 
   note: string | null;
 
-  /** sent: delivered; queued: the mail service will deliver it; failed: it did not go (see error). */
+  /** sent: delivered; queued: the mail service will deliver it; failed: it did not go (see error); sending: the request died before the service answered. */
 
-  status: "sent" | "queued" | "failed";
+  status: "sending" | "sent" | "queued" | "failed";
 
   error: string | null;
 
@@ -2208,7 +2216,7 @@ export interface JournalEmailLog {
   to_email: string;
   subject: string;
   note: string | null;
-  status: "sent" | "queued" | "failed";
+  status: "sending" | "sent" | "queued" | "failed";
   error: string | null;
   created_at: string;
   sent_by_name: string | null;

@@ -25,6 +25,10 @@ from app.core.internal_auth import EXEMPT_PATHS
 from app.core.logging_config import log
 
 RETRY_AFTER_SECONDS = "1"
+# A download holds its slot until the last byte is read, which a slow client can draw out for minutes, so exports get a cap of
+# their own. shortcut: per process and shared by all organizations; a queue or a background export when owners start meeting it.
+EXPORT_PATH = "/api/organization/export"
+MAX_RUNNING_EXPORTS = 2
 
 
 class AdmissionMiddleware:
@@ -42,6 +46,7 @@ class AdmissionMiddleware:
         self._slots = asyncio.Semaphore(self.max_running)
         self.running = 0
         self.waiting = 0
+        self.exports = 0
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         # Probes must answer while the process is full: they have their own timeouts and single-flight guards.
@@ -49,6 +54,26 @@ class AdmissionMiddleware:
             await self.app(scope, receive, send)
             return
 
+        if scope.get("path") != EXPORT_PATH:
+            await self._serve(scope, receive, send)
+            return
+        if self.exports >= MAX_RUNNING_EXPORTS:
+            metrics.count("admission_rejected_export_busy")
+            # 429, not 503: the web proxy replaces the body of every 5xx with a general message.
+            response = JSONResponse(
+                {"detail": {"code": "export_busy", "message": "Other copies are being prepared. Try again in a few minutes."}},
+                status_code=429,
+                headers={"Retry-After": "60", "cache-control": "no-store"},
+            )
+            await response(scope, receive, send)
+            return
+        self.exports += 1  # before any await, so two requests cannot both take the last place
+        try:
+            await self._serve(scope, receive, send)
+        finally:
+            self.exports -= 1
+
+    async def _serve(self, scope: Scope, receive: Receive, send: Send) -> None:
         reason = await self._admit()
         metrics.gauge("admission_waiting", self.waiting)
         if reason is not None:

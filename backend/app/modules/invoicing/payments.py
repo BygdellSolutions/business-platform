@@ -19,7 +19,7 @@ from app.core.tenant import TenantContext
 from app.core.tenant_scope import get_scoped_or_404, reference_error
 from app.models import User
 from app.modules.invoicing.credits import credited_amounts, credited_sum_expression
-from app.modules.invoicing.models import Invoice, InvoicePayment, InvoiceStatus
+from app.modules.invoicing.models import Invoice, InvoiceEmail, InvoicePayment, InvoiceStatus
 from app.modules.invoicing.schemas import InvoicePaymentRead, PaymentCreate, RefundCreate
 
 ZERO = Decimal("0.00")
@@ -99,6 +99,35 @@ def owed(db: Session, invoice: Invoice) -> Decimal:
     return invoice.gross_amount - credited_amounts(db, invoice.organization_id, [invoice.id]).get(invoice.id, ZERO)
 
 
+def unpaid_reminder_fee(db: Session, invoice: Invoice) -> Decimal:
+    """The fee of the latest reminder that went out (or may have), less the reminder fees paid since it was sent: each reminder
+    asks for its own fee. Nothing once credit notes leave nothing owed."""
+    if owed(db, invoice) <= 0:
+        return ZERO
+    latest = db.execute(
+        select(InvoiceEmail.reminder_fee, InvoiceEmail.created_at)
+        .where(
+            InvoiceEmail.organization_id == invoice.organization_id,
+            InvoiceEmail.invoice_id == invoice.id,
+            InvoiceEmail.reminder_due_date.is_not(None),
+            InvoiceEmail.status.in_(("sending", "sent", "queued")),
+        )
+        .order_by(InvoiceEmail.created_at.desc(), InvoiceEmail.id.desc())
+        .limit(1)
+    ).first()
+    if latest is None or latest.reminder_fee is None:
+        return ZERO
+    paid = db.scalar(
+        select(func.coalesce(func.sum(InvoicePayment.fee_amount), 0)).where(
+            InvoicePayment.organization_id == invoice.organization_id,
+            InvoicePayment.invoice_id == invoice.id,
+            InvoicePayment.created_at >= latest.created_at,
+        )
+    )
+    # capped: reversing a fee paid before this reminder makes the sum negative, and no reminder asked for more than its own fee
+    return min(max(latest.reminder_fee - paid, ZERO), latest.reminder_fee)
+
+
 def paid_sum_expression():
     """The paid amount of the invoice in the surrounding query, for filtering lists by payment state."""
     return (
@@ -125,6 +154,7 @@ def list_payments(db: Session, ctx: TenantContext, invoice_id: uuid.UUID) -> lis
             kind="reversal" if row.reverses_payment_id is not None else "refund" if row.amount < 0 else "payment",
             id=row.id,
             amount=row.amount,
+            fee_amount=row.fee_amount,
             paid_on=row.paid_on,
             method=row.method,
             reference=row.reference,
@@ -159,6 +189,9 @@ def record_payment(db: Session, ctx: TenantContext, invoice_id: uuid.UUID, paylo
     outstanding = owed(db, invoice) - paid
     if payload.amount > outstanding:
         reference_error("amount", f"Only {_money(outstanding)} {invoice.currency} remains to be paid on this invoice", "payment.overpaid")
+    fee_due = unpaid_reminder_fee(db, invoice)
+    if payload.fee_amount > fee_due:
+        reference_error("fee_amount", f"Only {_money(fee_due)} {invoice.currency} in reminder fee is unpaid on this invoice", "payment.fee_too_much")
     # Stamped from the application clock: the list is in the order payments were recorded, even within one transaction.
     row = InvoicePayment(organization_id=ctx.organization_id, invoice_id=invoice.id, created_by=ctx.user.id, created_at=clock.utcnow(), **payload.model_dump())
     db.add(row)
@@ -171,6 +204,7 @@ def record_payment(db: Session, ctx: TenantContext, invoice_id: uuid.UUID, paylo
         action="payment_recorded",
         changes={
             "payment": {"from": None, "to": f"{_money(payload.amount)} {invoice.currency}, {payload.method}, {payload.paid_on.isoformat()}"},
+            **({"reminder_fee": {"from": None, "to": f"{_money(payload.fee_amount)} {invoice.currency}"}} if payload.fee_amount else {}),
             "outstanding": {"from": _money(outstanding), "to": _money(outstanding - payload.amount)},
         },
     )
@@ -232,6 +266,7 @@ def reverse_payment(db: Session, ctx: TenantContext, invoice_id: uuid.UUID, paym
             organization_id=ctx.organization_id,
             invoice_id=invoice.id,
             amount=-payment.amount,
+            fee_amount=-payment.fee_amount,
             paid_on=organization_today(db, ctx.organization_id),
             method=payment.method,
             reference=payment.reference,
@@ -254,6 +289,7 @@ def reverse_payment(db: Session, ctx: TenantContext, invoice_id: uuid.UUID, paym
                 "to": None,
             },
             "outstanding": {"from": _money(max(owed_now - paid, ZERO)), "to": _money(max(owed_now - paid + payment.amount, ZERO))},
+            **({"reminder_fee": {"from": f"{_money(payment.fee_amount)} {invoice.currency}", "to": None}} if payment.fee_amount else {}),
         },
     )
     db.commit()

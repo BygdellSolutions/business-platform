@@ -270,3 +270,53 @@ def test_through_the_real_stack_a_refusal_still_has_a_request_id_and_a_log_line(
 def test_the_limits_are_validated(name, value):
     with pytest.raises(ValidationError):
         Settings(_env_file=None, database_url="postgresql+psycopg://x", **{name: value})
+
+
+# --- exports ---------------------------------------------------------------------------------------------------------------------------
+# An export holds its slot until the download ends, which a slow client can draw out for minutes.
+
+EXPORT = "/api/organization/export"
+
+
+def test_a_third_export_is_refused_while_two_run_and_others_still_get_in():
+    async def scenario():
+        gate = Gate()
+        guard = admission(gate, running=5)
+        held = [asyncio.create_task(call(guard, EXPORT)) for _ in range(2)]
+        await settle()
+        status, headers, body = await call(guard, EXPORT)
+        ordinary = asyncio.create_task(call(guard))
+        await settle()
+        entered = gate.entered
+        gate.release()
+        results = [(await task)[0] for task in [*held, ordinary]]
+        return status, headers["retry-after"], json.loads(body)["detail"], entered, results, (await call(guard, EXPORT))[0]
+
+    status, retry, detail, entered, results, afterwards = run(scenario())
+    assert (status, retry, detail["code"]) == (429, "60", "export_busy")
+    assert detail["message"] == "Other copies are being prepared. Try again in a few minutes."
+    assert entered == 3 and results == [200, 200, 200] and afterwards == 200
+
+
+def test_an_export_that_fails_or_is_cancelled_frees_its_place():
+    async def scenario():
+        async def broken(scope, receive, send):
+            raise RuntimeError("boom")
+
+        guard = admission(broken, running=5)
+        for _ in range(3):  # a leaked place would turn the third attempt into a 429
+            with pytest.raises(RuntimeError):
+                await call(guard, EXPORT)
+
+        gate = Gate()
+        guard.app = gate
+        cancelled = [asyncio.create_task(call(guard, EXPORT)) for _ in range(2)]
+        await settle()
+        for task in cancelled:  # the browser went away
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        gate.release()
+        return (await call(guard, EXPORT))[0], guard.running
+
+    assert run(scenario()) == (200, 0)

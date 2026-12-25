@@ -18,7 +18,7 @@ from app.models import AuditEvent, Role
 from app.modules.equine.models import JournalEmail
 from tests.factories import add_member, make_customer, make_horse, make_org, make_user
 from tests.pdf_support import pdf_text
-from tests.test_invoice_email import FakeProvider
+from tests.test_invoice_email import RECORDED_THEN_SENT, FakeProvider, dies_while_sending
 from tests.test_journal_pdf import LEFT, _entry, _person, _url
 
 GOOD = {"note": "Ring om hon haltar igen."}
@@ -237,3 +237,16 @@ def test_deleting_the_organization_removes_its_journal_email_log(client: TestCli
     delete_organization(db_session, organization_id=org.id, actor_user_id=owner_id, confirm_name=org.name, now=datetime.now(timezone.utc), source=None)
 
     assert db_session.scalar(text("SELECT count(*) FROM journal_emails WHERE organization_id = :o"), {"o": org.id}) == 0
+
+
+def test_the_journal_email_is_on_record_before_the_mail_service_is_called(client: TestClient, db_session: Session, world, monkeypatch):
+    org, horse, people = world
+    entry = _final(client, horse, people)
+    events = dies_while_sending(db_session, monkeypatch, JournalEmail)
+
+    with pytest.raises(RuntimeError):
+        _send(client, horse, entry, people["owner"])
+
+    assert events[-3:] == RECORDED_THEN_SENT
+    listed = client.get(_url(horse, entry, "/emails"), headers=people["owner"]).json()
+    assert [row["status"] for row in listed] == ["sending"]
