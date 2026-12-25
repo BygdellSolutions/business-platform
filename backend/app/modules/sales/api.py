@@ -19,24 +19,20 @@ from app.core.lifecycle import (
     ensure_valid,
     run_effects,
 )
-from app.core.org_time import MONTH_PATTERN, as_instant, month_range, organization_today, year_range
+from app.core.org_time import MONTH_PATTERN, month_range, organization_today, year_range
 from app.core.query import commit_and_refresh
 from app.core.record_numbers import next_number
 from app.core.tenant import TenantContext, get_tenant_context
 from app.core.tenant_scope import (
     create_scoped,
-    get_scoped_or_404,
     reference_error,
     resolve_reference,
     scoped_select,
 )
-from app.models import Customer, Item, Organization, OrganizationUser, Role, User
+from app.models import Customer, Item, Organization, Role, User
 from app.modules.sales.models import Transaction, TransactionLine, TransactionStatus
 from app.modules.sales.pricing import (
-    AmountTooLarge,
-    LineAmounts,
     Totals,
-    calculate_line,
     calculate_totals,
     discounted_unit_price,
 )
@@ -58,6 +54,17 @@ from app.modules.sales.schemas import (
     TransactionSummary,
     TransactionUpdate,
     VatBreakdownRead,
+)
+from app.modules.sales.service import (
+    calculate,
+    catalog_price,
+    hand_price,
+    lock_transaction,
+    new_line_values,
+    refuse_catalog_values,
+    require_draft,
+    require_service_item,
+    service_values,
 )
 from app.core.versioning import ensure_current
 from app.schemas.customer import CustomerRef
@@ -187,164 +194,12 @@ def _line_reads(db: Session, ctx: TenantContext, lines: list[TransactionLine]) -
     ]
 
 
-def _service_values(
-    db: Session, ctx: TenantContext, path: tuple[str | int, ...], *, performed_at, performed_by_user_id, subject: tuple[str, uuid.UUID] | None
-) -> dict:
-    """Validate the service details that are being set (each one only when given) and return them as columns."""
-    values: dict = {}
-    if subject is not None:
-        subjects.resolve_subject(db, ctx, subject[0], subject[1], field="subject_id")
-        values.update(subject_type=subject[0], subject_id=subject[1])
-    if performed_by_user_id is not None:
-        member = db.scalar(
-            select(OrganizationUser.id).where(OrganizationUser.organization_id == ctx.organization_id, OrganizationUser.user_id == performed_by_user_id)
-        )
-        if member is None:
-            reference_error((*path, "performed_by_user_id"), "Choose a member of this organization", "reference.not_found")
-        values["performed_by"] = performed_by_user_id
-    if performed_at is not None:
-        values["performed_at"] = as_instant(db, ctx.organization_id, performed_at)
-    return values
-
-
-def _require_service_item(item: Item, path: tuple[str | int, ...]) -> None:
-    if item.type != "service":
-        reference_error((*path, "item_id"), "Choose a service from the catalog", "service.not_a_service")
-
-
 # --- rules shared by the mutating endpoints ------------------------------------------------
-
-
-def _lock(db: Session, ctx: TenantContext, transaction_id: uuid.UUID) -> Transaction:
-    """The transaction, row-locked so a status change and a line edit cannot interleave."""
-    return get_scoped_or_404(db, ctx, Transaction, transaction_id, for_update=True)
-
-
-def _require_draft(tx: Transaction, what: str = "changed") -> None:
-    if tx.status == DRAFT:
-        return
-    hint = "; reopen it first" if tx.status == COMPLETED else ""
-    raise HTTPException(
-        status.HTTP_409_CONFLICT,
-        detail=f"A {tx.status} order cannot be {what}{hint}",
-    )
 
 
 def _changes(record, values: dict) -> bool:
     """Would applying `values` change anything? A no-op write must not move a version."""
     return any(getattr(record, field) != value for field, value in values.items())
-
-
-def _calculate(
-    quantity: Decimal, price: Decimal, vat_rate: Decimal, path: tuple[str | int, ...] = ()
-) -> LineAmounts:
-    try:
-        return calculate_line(quantity, price, vat_rate)
-    except AmountTooLarge:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=[
-                {
-                    "loc": ["body", *path, "quantity"],
-                    "msg": "The line amount is too large",
-                    "type": "amount.too_large",
-                }
-            ],
-        )
-
-
-def _catalog_price(
-    db: Session, ctx: TenantContext, item: Item, customer_id: uuid.UUID, on_date: date, line_percent: Decimal | None = None
-) -> dict:
-    """The price of a catalog line: the item's price, then the temporary catalog discount active on the sale's date,
-    then the billing customer's permanent discount, then the line's own discount (each layer rounded before the next).
-    All of them are stored."""
-    catalog = discounts.catalog_percent(db, ctx.organization_id, item.id, on_date)
-    customer = discounts.customer_percent(db, ctx.organization_id, customer_id)
-    return dict(
-        list_unit_price=item.price_ex_vat,
-        catalog_discount_percent=catalog,
-        customer_discount_percent=customer,
-        line_discount_percent=line_percent,
-        priced_by_hand=False,
-        unit_price_ex_vat=discounted_unit_price(item.price_ex_vat, catalog, customer, line_percent),
-    )
-
-
-def _hand_price(price: Decimal | None, line_percent: Decimal | None) -> dict:
-    """A price typed by a person: no catalog or customer layer. With a line discount the typed price is the list price
-    it applies to (so the step stays visible); without one there are no layers at all."""
-    if line_percent is None or price is None:
-        return dict(
-            list_unit_price=None, catalog_discount_percent=None, customer_discount_percent=None, line_discount_percent=None,
-            priced_by_hand=True, unit_price_ex_vat=price,
-        )
-    return dict(
-        list_unit_price=price, catalog_discount_percent=None, customer_discount_percent=None, line_discount_percent=line_percent,
-        priced_by_hand=True, unit_price_ex_vat=discounted_unit_price(price, None, None, line_percent),
-    )
-
-
-# What a catalog (or service) line takes from its item and a person cannot type: the same rule when adding a line as
-# when changing it. The line's price is changed through its discount.
-CATALOG_VALUES = ("description", "unit", "unit_price_ex_vat", "vat_rate")
-
-
-def _refuse_catalog_values(values: dict | set, path: tuple[str | int, ...] = ()) -> None:
-    for field in CATALOG_VALUES:
-        if field in values:
-            reference_error(
-                (*path, field),
-                "A catalog line takes its description, unit, price and VAT from the item; change the discount instead",
-                "line.catalog_value",
-            )
-
-
-def _new_line_values(
-    db: Session, ctx: TenantContext, line: LineCreate, path: tuple[str | int, ...] = (), *, customer_id: uuid.UUID, on_date: date
-) -> dict:
-    """Snapshot values for a new line: request values win, the Item fills the gaps. A catalog line whose price was not
-    typed is priced with the discount layers; a typed price (or an ad-hoc line) carries no discounts."""
-    item = None
-    if line.item_id is not None:
-        _refuse_catalog_values({field for field in CATALOG_VALUES if getattr(line, field) is not None}, path)
-        item = resolve_reference(db, ctx, Item, line.item_id, (*path, "item_id"))
-
-    def pick(requested, from_item):
-        return requested if requested is not None else from_item
-
-    description = pick(line.description, item.name if item else None)
-    unit = pick(line.unit, item.unit if item else "pcs")
-    if item is not None and line.unit_price_ex_vat is None:
-        pricing_values = _catalog_price(db, ctx, item, customer_id, on_date, line.line_discount_percent)
-    else:
-        pricing_values = _hand_price(line.unit_price_ex_vat, line.line_discount_percent)
-    vat_rate = pick(line.vat_rate, item.vat_rate if item else None)
-    amounts = _calculate(line.quantity, pricing_values["unit_price_ex_vat"], vat_rate, path)
-    service: dict = {"kind": "standard"}
-    if line.kind == "service":
-        _require_service_item(item, path)
-        service = {
-            "kind": "service",
-            "performed_at": clock.utcnow(),  # now, unless the request says when
-            **_service_values(
-                db, ctx, path, performed_at=line.performed_at, performed_by_user_id=line.performed_by_user_id,
-                subject=(line.subject_type, line.subject_id),
-            ),
-        }
-    return dict(
-        **service,
-        notes=line.notes,
-        item_id=line.item_id,
-        description=description,
-        unit=unit,
-        quantity=line.quantity,
-        vat_rate=vat_rate,
-        net_amount=amounts.net,
-        vat_amount=amounts.vat,
-        gross_amount=amounts.gross,
-        **pricing_values,
-    )
 
 
 # --- transactions ---------------------------------------------------------------------------
@@ -362,7 +217,7 @@ def create_transaction(
     transaction_date = payload.transaction_date or organization_today(db, ctx.organization_id)
     # Validate every line before writing anything.
     line_values = [
-        _new_line_values(db, ctx, line, ("lines", index), customer_id=payload.billing_customer_id, on_date=transaction_date)
+        new_line_values(db, ctx, line, ("lines", index), customer_id=payload.billing_customer_id, on_date=transaction_date)
         for index, line in enumerate(payload.lines)
     ]
     # Snapshot the organization's currency now; the row stays share-locked until the commit, so a
@@ -643,8 +498,8 @@ def update_transaction(
     ctx: TenantContext = Depends(record_writer),
     db: Session = Depends(get_db),
 ) -> TransactionRead:
-    tx = _lock(db, ctx, transaction_id)
-    _require_draft(tx)
+    tx = lock_transaction(db, ctx, transaction_id)
+    require_draft(tx)
     ensure_current(if_match, tx.header_version, "transaction", tx.id)
     values = payload.model_dump(exclude_unset=True)
     if "billing_customer_id" in values and values["billing_customer_id"] != tx.billing_customer_id:
@@ -679,7 +534,7 @@ def _reprice_catalog_lines(db: Session, ctx: TenantContext, tx: Transaction) -> 
         price = discounted_unit_price(line.list_unit_price, catalog, customer, line.line_discount_percent)
         if (catalog, customer, price) == (line.catalog_discount_percent, line.customer_discount_percent, line.unit_price_ex_vat):
             continue
-        amounts = _calculate(line.quantity, price, line.vat_rate)
+        amounts = calculate(line.quantity, price, line.vat_rate)
         audit.set_audited(
             db, ctx, line, "transaction_line",
             dict(
@@ -697,8 +552,8 @@ def delete_transaction(
     ctx: TenantContext = Depends(record_writer),
     db: Session = Depends(get_db),
 ) -> Response:
-    tx = _lock(db, ctx, transaction_id)
-    _require_draft(tx, "deleted; cancel it instead" if tx.status == COMPLETED else "deleted")
+    tx = lock_transaction(db, ctx, transaction_id)
+    require_draft(tx, "deleted; cancel it instead" if tx.status == COMPLETED else "deleted")
     ensure_current(if_match, tx.version, "transaction", tx.id)
     audit.deleted(db, ctx, tx, "transaction")
     db.delete(tx)  # its lines go with it (ON DELETE CASCADE)
@@ -721,7 +576,7 @@ def _transition(
     if_match: str | None,
     payment: PayNow | None = None,
 ) -> TransactionRead:
-    tx = _lock(db, ctx, transaction_id)
+    tx = lock_transaction(db, ctx, transaction_id)
     if tx.status not in allowed_from:
         raise HTTPException(
             status.HTTP_409_CONFLICT, detail=f"A {tx.status} order cannot be {verb}"
@@ -853,12 +708,12 @@ def add_line(
     ctx: TenantContext = Depends(record_writer),
     db: Session = Depends(get_db),
 ) -> LineRead:
-    tx = _lock(db, ctx, transaction_id)
-    _require_draft(tx)
+    tx = lock_transaction(db, ctx, transaction_id)
+    require_draft(tx)
     on_order = db.scalar(select(func.count()).select_from(TransactionLine).where(TransactionLine.organization_id == ctx.organization_id, TransactionLine.transaction_id == tx.id))
     if (on_order or 0) >= MAX_LINES_PER_ORDER:  # counted under the order's lock; creation is capped per request, this caps what adding one by one reaches
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"An order can have at most {MAX_LINES_PER_ORDER} lines.")
-    values = _new_line_values(db, ctx, payload, customer_id=tx.billing_customer_id, on_date=tx.transaction_date)
+    values = new_line_values(db, ctx, payload, customer_id=tx.billing_customer_id, on_date=tx.transaction_date)
     tx.version += 1  # no precondition (adding commutes with other edits), but the transaction changed
     last_position = db.scalar(
         select(func.coalesce(func.max(TransactionLine.position), 0)).where(
@@ -884,8 +739,8 @@ def update_line(
     ctx: TenantContext = Depends(record_writer),
     db: Session = Depends(get_db),
 ) -> LineRead:
-    tx = _lock(db, ctx, transaction_id)
-    _require_draft(tx)
+    tx = lock_transaction(db, ctx, transaction_id)
+    require_draft(tx)
     line = _get_line(db, ctx, tx, line_id)
     ensure_current(if_match, line.version, "transaction_line", line.id)
     values = payload.model_dump(exclude_unset=True)
@@ -893,7 +748,7 @@ def update_line(
     # The same rules as when the line was added: a catalog or service line keeps its catalog values (another item of
     # the same kind may be chosen), an ad-hoc line keeps having none; a line never changes kind.
     if line.item_id is not None:
-        _refuse_catalog_values(values)
+        refuse_catalog_values(values)
         if "item_id" in values and values["item_id"] is None:
             reference_error(("item_id",), "A catalog line stays a catalog line; add an ad-hoc line instead", "line.kind_change")
     elif values.get("item_id") is not None:
@@ -910,7 +765,7 @@ def update_line(
         if "performed_by_user_id" in payload.model_fields_set and performer is None:
             values["performed_by"] = None  # cleared
         values.update(
-            _service_values(db, ctx, (), performed_at=values.pop("performed_at", None), performed_by_user_id=performer, subject=subject)
+            service_values(db, ctx, (), performed_at=values.pop("performed_at", None), performed_by_user_id=performer, subject=subject)
         )
     if line.kind == "service" and "item_id" in values:
         if values["item_id"] is None:
@@ -918,11 +773,11 @@ def update_line(
     line_percent = values.pop("line_discount_percent") if "line_discount_percent" in values else line.line_discount_percent
     if "unit_price_ex_vat" in values:
         # A price typed by a person replaces the catalog's price and its layers; the line's discount applies to it.
-        values.update(_hand_price(values.pop("unit_price_ex_vat"), line_percent))
+        values.update(hand_price(values.pop("unit_price_ex_vat"), line_percent))
     elif "line_discount_percent" in payload.model_fields_set and not (values.get("item_id") is not None and values["item_id"] != line.item_id):
         if line.priced_by_hand or line.list_unit_price is None:
             base = line.list_unit_price if line.list_unit_price is not None else line.unit_price_ex_vat
-            values.update(_hand_price(base, line_percent))
+            values.update(hand_price(base, line_percent))
         else:
             values.update(
                 line_discount_percent=line_percent,
@@ -932,14 +787,14 @@ def update_line(
         # A different item: copy its values for everything not overridden in this request.
         item = resolve_reference(db, ctx, Item, values["item_id"], "item_id")
         if line.kind == "service":
-            _require_service_item(item, ())
+            require_service_item(item, ())
         values.setdefault("description", item.name)
         values.setdefault("unit", item.unit)
         values.setdefault("vat_rate", item.vat_rate)
         if "priced_by_hand" not in values:  # no typed price in this request: the new item's catalog price
-            values.update(_catalog_price(db, ctx, item, tx.billing_customer_id, tx.transaction_date, line_percent))
+            values.update(catalog_price(db, ctx, item, tx.billing_customer_id, tx.transaction_date, line_percent))
 
-    amounts = _calculate(
+    amounts = calculate(
         values.get("quantity", line.quantity),
         values.get("unit_price_ex_vat", line.unit_price_ex_vat),
         values.get("vat_rate", line.vat_rate),
@@ -961,8 +816,8 @@ def delete_line(
     ctx: TenantContext = Depends(record_writer),
     db: Session = Depends(get_db),
 ) -> Response:
-    tx = _lock(db, ctx, transaction_id)
-    _require_draft(tx)
+    tx = lock_transaction(db, ctx, transaction_id)
+    require_draft(tx)
     line = _get_line(db, ctx, tx, line_id)
     ensure_current(if_match, line.version, "transaction_line", line.id)
     tx.version += 1

@@ -24,9 +24,9 @@ from app.core.tenant import TenantContext
 from app.core.tenant_scope import create_scoped, resolve_reference
 from app.models import Customer
 from app.core.lifecycle import CANCEL as EVENT_CANCEL, ensure_valid, run_effects
-from app.modules.sales.api import _lock, _new_line_values, _require_draft
 from app.modules.sales.models import Transaction, TransactionLine, TransactionStatus
 from app.modules.sales.schemas import LineCreate
+from app.modules.sales.service import lock_transaction, new_line_values, require_draft
 
 ONE = Decimal("1")
 
@@ -49,7 +49,7 @@ def create_from_booking(db: Session, ctx: TenantContext, order: BookingOrder) ->
     resolve_reference(db, ctx, Customer, order.customer_id, "customer_id", label="Customer")
     day = order.performed_at.astimezone(organization_zone(db, ctx.organization_id)).date()
     values = [
-        _new_line_values(db, ctx, _line_request(order, line), ("lines", index), customer_id=order.customer_id, on_date=day)
+        new_line_values(db, ctx, _line_request(order, line), ("lines", index), customer_id=order.customer_id, on_date=day)
         for index, line in enumerate(order.lines)
     ]
     transaction = create_scoped(
@@ -74,8 +74,8 @@ def create_from_booking(db: Session, ctx: TenantContext, order: BookingOrder) ->
 def cancel_draft(db: Session, ctx: TenantContext, order_id: uuid.UUID) -> int:
     """Cancel a DRAFT order because its booking was cancelled, with the checks and effects of cancelling it by hand. Nothing is committed:
     the caller commits it together with the booking. Returns the order's number."""
-    transaction = _lock(db, ctx, order_id)
-    _require_draft(transaction, "cancelled with its booking")
+    transaction = lock_transaction(db, ctx, order_id)
+    require_draft(transaction, "cancelled with its booking")
     ensure_valid(db, ctx, EVENT_CANCEL, "transaction", transaction.id)
     before = audit.snapshot(transaction)
     transaction.status = TransactionStatus.CANCELLED
@@ -89,8 +89,8 @@ def cancel_draft(db: Session, ctx: TenantContext, order_id: uuid.UUID) -> int:
 def delete_draft(db: Session, ctx: TenantContext, order_id: uuid.UUID) -> int:
     """Delete a DRAFT order together with the booking that made it, as deleting it by hand would (its lines go with it). Nothing is
     committed: the caller commits it with the booking. Returns the order's number."""
-    transaction = _lock(db, ctx, order_id)
-    _require_draft(transaction, "deleted with its booking")
+    transaction = lock_transaction(db, ctx, order_id)
+    require_draft(transaction, "deleted with its booking")
     number = transaction.number
     audit.deleted(db, ctx, transaction, "transaction")
     db.delete(transaction)
@@ -100,8 +100,8 @@ def delete_draft(db: Session, ctx: TenantContext, order_id: uuid.UUID) -> int:
 
 def sync_from_booking(db: Session, ctx: TenantContext, order_id: uuid.UUID, order: BookingOrder) -> dict:
     """Bring a DRAFT order up to date with its booking; returns how many lines were added, removed and kept (edited, so left alone)."""
-    transaction = _lock(db, ctx, order_id)
-    _require_draft(transaction, "updated from its booking")
+    transaction = lock_transaction(db, ctx, order_id)
+    require_draft(transaction, "updated from its booking")
     own = {
         (line.item_id, line.subject_type, line.subject_id): line
         for line in db.scalars(
@@ -124,7 +124,7 @@ def sync_from_booking(db: Session, ctx: TenantContext, order_id: uuid.UUID, orde
     for key, line in wanted.items():
         if key in own:
             continue
-        values = _new_line_values(db, ctx, _line_request(order, line), customer_id=transaction.billing_customer_id, on_date=day)
+        values = new_line_values(db, ctx, _line_request(order, line), customer_id=transaction.billing_customer_id, on_date=day)
         position += 1
         created = create_scoped(
             db, ctx, TransactionLine, transaction_id=transaction.id, position=position, source_type=order.source_type, source_id=order.source_id, **values
