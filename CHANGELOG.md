@@ -19,6 +19,7 @@ All notable changes to `business-platform` will be documented in this file.
 - The bundled PDF fonts, the download filename helper and the PDF errors moved from the invoice module to `app/core/pdf`, so the invoice and journal PDFs share them without the horse module depending on invoicing. Behaviour is unchanged (the same invoice renders byte for byte the same); the invoice layer's source pin was re-pinned without a new template version, and the architecture boundary test now also holds the shared files to the "no database, no domain code" rules.
 
 ### Fixed
+- Assigning a currency to earlier orders is now recorded in the history, with who did it and how many orders.
 - Slow data-export downloads can no longer use up the server's request slots: at most 2 exports run at once, and a third is told to try again in a few minutes.
 - The organization's export now holds its own settings (legal name, address, payment details, email texts) in `organization.json`; the copy had no row from the organization itself.
 - Marks on the journal are drawn with a thin stroke, in the journal itself and on the PDF (owner decision: it shows more clearly where and what a mark points at). On the PDF only the first mark of each side used to get the thick stroke and every later one came out thin, because the number badge left the pen thin; all marks now have the same stroke as in the browser.

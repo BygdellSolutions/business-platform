@@ -494,6 +494,11 @@ def assign_currency(
         .where(Transaction.organization_id == ctx.organization_id, Transaction.currency.is_(None))
         .values(currency=currency, version=Transaction.version + 1)
     ).rowcount
+    if assigned:  # many orders change at once, so one entry on the organization says who did it
+        audit.record(
+            db, ctx, entity_type="organization", entity_id=ctx.organization_id, action="currency_assigned",
+            changes={"orders": {"from": None, "to": f"{assigned} orders set to {currency}"}},
+        )
     db.commit()
     return AssignCurrencyResult(currency=currency, assigned=assigned)
 

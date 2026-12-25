@@ -276,3 +276,17 @@ def test_items_can_be_created_before_a_currency_is_configured(client, db_session
     assert created.status_code == 201, created.text
     assert client.patch("/api/organization", json={"default_currency": "SEK"}, headers=headers).status_code == 200
     assert make_item(db_session, org, "Second").id  # factory path still fine
+
+
+def test_assigning_currencies_is_recorded_in_the_history_once(client, db_session):
+    org = make_org(db_session)
+    make_transaction(db_session, org, currency=None)
+    make_transaction(db_session, org, currency=None)
+    headers = member_of(db_session, org, Role.OWNER)
+
+    assert client.post(f"{TX}/assign-currency", json={"currency": "SEK"}, headers=headers).json()["assigned"] == 2
+    assert client.post(f"{TX}/assign-currency", json={"currency": "SEK"}, headers=headers).json()["assigned"] == 0  # nothing left
+
+    events = client.get("/api/history", params={"entity_type": "organization", "entity_id": str(org.id)}, headers=headers).json()
+    events = events["events"]
+    assert [(e["action"], e["changes"]) for e in events] == [("currency_assigned", {"orders": {"from": None, "to": "2 orders set to SEK"}})]
