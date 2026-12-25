@@ -357,7 +357,7 @@ class InvoiceEmail(TenantOwned, Authored, Base):
             name="fk_invoice_emails_invoice_same_organization",
         ),
         UniqueConstraint("organization_id", "id", name="uq_invoice_emails_organization_id_id"),  # the reminder PDF points at its email
-        CheckConstraint("status IN ('sent', 'queued', 'failed')", name="ck_invoice_emails_status"),
+        CheckConstraint("status IN ('sending', 'sent', 'queued', 'failed')", name="ck_invoice_emails_status"),
         CheckConstraint("pdf_sha256 ~ '^[0-9a-f]{64}$'", name="ck_invoice_emails_hash_shape"),
         CheckConstraint("reminder_fee IS NULL OR (reminder_due_date IS NOT NULL AND reminder_fee >= 0)", name="ck_invoice_emails_reminder_fee"),
         Index("ix_invoice_emails_invoice", "organization_id", "invoice_id", "created_at"),
@@ -421,7 +421,7 @@ class ReceiptEmail(TenantOwned, Authored, Base):
             ondelete="RESTRICT",
             name="fk_receipt_emails_transaction_same_organization",
         ),
-        CheckConstraint("status IN ('sent', 'queued', 'failed')", name="ck_receipt_emails_status"),
+        CheckConstraint("status IN ('sending', 'sent', 'queued', 'failed')", name="ck_receipt_emails_status"),
         CheckConstraint("pdf_sha256 ~ '^[0-9a-f]{64}$'", name="ck_receipt_emails_hash_shape"),
         Index("ix_receipt_emails_transaction", "organization_id", "transaction_id", "created_at"),
         Index("ix_receipt_emails_organization_created", "organization_id", "created_at"),

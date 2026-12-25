@@ -11,11 +11,13 @@ import { failureText } from "@/features/invoices/EmailInvoicePanel";
 import { apiFetch } from "@/lib/api/client";
 import type { JournalEmailDraft, JournalEmailLog } from "@/lib/api/types";
 import { problemsFrom, useMutation } from "@/lib/forms";
+import { TONE } from "@/lib/status";
 import { formatDay } from "@/lib/timestamps";
 
 const CONTROLS = ["subject", "note"] as const;
 // "queued" is the mail service accepting the email to deliver it; the app never hears the final delivery, so for the person it is simply Sent.
-const STATUS_TEXT: Record<string, string> = { sent: "Sent", queued: "Sent", failed: "Not sent" };
+// "sending" left in the log means the request died before the mail service answered, so nobody knows.
+const STATUS_TEXT: Record<string, string> = { sending: "Unknown: may have been sent", sent: "Sent", queued: "Sent", failed: "Not sent" };
 
 /**
  * Email a FINALIZED entry's PDF to the horse's owner. Customers have no access to the journal; this is the practitioner's own decision,
@@ -54,7 +56,12 @@ export function SendToOwnerPanel({ horseId, entryId, timeZone }: { horseId: stri
     event.preventDefault();
     setResult(null);
     const sent = await run(() => apiFetch<JournalEmailLog>(orgId, `${base}/email`, { method: "POST", body: { subject: subject.trim() === "" ? null : subject, note: note.trim() === "" ? null : note } }));
-    if (sent === null) return;
+    if (sent === null) {
+      // The email can be on record even though the request failed. Not through run(): that would clear the error shown.
+      const log = await apiFetch<JournalEmailLog[]>(orgId, `${base}/emails`);
+      if (log.ok) setEmails(log.data);
+      return;
+    }
     setResult(sent);
     setEmails((before) => [sent, ...before]);
     if (sent.status !== "failed") setNote("");
@@ -109,7 +116,7 @@ export function SendToOwnerPanel({ horseId, entryId, timeZone }: { horseId: stri
         <ul className="flex flex-col gap-1 text-sm" data-testid="entry-emails">
           {emails.map((email) => (
             <li key={email.id} data-testid="entry-email" className="flex flex-wrap gap-x-3">
-              <span className="font-medium">{STATUS_TEXT[email.status] ?? email.status}</span>
+              <span className={email.status === "sending" ? `font-medium tone-text ${TONE.warning}` : "font-medium"}>{STATUS_TEXT[email.status] ?? email.status}</span>
               <span>{email.to_email}</span>
               <span className="text-secondary">
                 {formatDay(email.created_at, timeZone)} · {email.sent_by_name ?? "not recorded"}

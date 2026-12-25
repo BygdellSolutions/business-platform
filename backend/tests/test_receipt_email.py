@@ -20,7 +20,7 @@ from tests.factories import make_customer, make_org
 from tests.invoicing_support import member_of
 from tests.pdf_support import pdf_text, reader
 from tests.test_counter_sales import _draft, _pay
-from tests.test_invoice_email import FakeProvider
+from tests.test_invoice_email import RECORDED_THEN_SENT, FakeProvider, dies_while_sending
 
 RECEIPTS = "/api/invoices/receipts"
 GOOD = {"to": "kund@example.test", "note": "Välkommen åter!"}
@@ -222,3 +222,15 @@ def test_a_line_break_in_the_subject_cannot_become_a_header(client: TestClient, 
     send(client, owner, order, {"to": "kund@example.test", "subject": "Hej\r\nBcc: victim@example.test"})
     body = provider.sent[0][2]
     assert "\n" not in body["subject"] and "bcc" not in body
+
+
+def test_the_receipt_email_is_on_record_before_the_mail_service_is_called(client: TestClient, db_session: Session, world, monkeypatch):
+    org, owner, anna = world
+    order = paid_order(client, owner, anna)
+    events = dies_while_sending(db_session, monkeypatch, ReceiptEmail)
+
+    with pytest.raises(RuntimeError):
+        send(client, owner, order)
+
+    assert events[-3:] == RECORDED_THEN_SENT
+    assert [row["status"] for row in client.get(f"{RECEIPTS}/{order['id']}/emails", headers=owner).json()] == ["sending"]

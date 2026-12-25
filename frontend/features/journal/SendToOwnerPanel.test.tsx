@@ -23,7 +23,7 @@ const log = (overrides: Partial<JournalEmailLog> = {}): JournalEmailLog => ({ id
 function backend(options: { draft?: JournalEmailDraft; emails?: JournalEmailLog[]; send?: ApiResult<JournalEmailLog> } = {}) {
   mocked.mockImplementation((async (_org: string, path: string, init?: { method?: string }) => {
     if (path === `${BASE}/email-draft`) return ok(options.draft ?? draft());
-    if (path === `${BASE}/emails`) return ok(options.emails ?? []);
+    if (path === `${BASE}/emails`) return ok([...(options.emails ?? [])]);
     if (path === `${BASE}/email` && init?.method === "POST") return options.send ?? ok(log());
     throw new Error(`unexpected ${path}`);
   }) as never);
@@ -77,6 +77,16 @@ describe("send to owner", () => {
     expect((await screen.findByTestId("email-failed")).textContent).toContain("not working right now");
     expect((screen.getByLabelText("Message (optional)") as HTMLTextAreaElement).value).toBe("Hej");
     expect(screen.getAllByTestId("entry-email")[0].textContent).toContain("Not sent");
+  });
+
+  it("reads the log again when the send fails, and says a row left at sending may have gone out", async () => {
+    const emails: JournalEmailLog[] = [];
+    backend({ emails, send: { ok: false, error: normalizeError(500, undefined) } });
+    mount();
+    await screen.findByTestId("send-entry-email");
+    emails.push(log({ status: "sending" })); // the server kept the row before it failed
+    await userEvent.click(screen.getByTestId("send-entry-email"));
+    expect(await screen.findByText("Unknown: may have been sent")).toHaveClass("tone-warning");
   });
 
   it("says the owner has no address on file, and cannot send", async () => {

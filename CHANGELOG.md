@@ -19,6 +19,8 @@ All notable changes to `business-platform` will be documented in this file.
 - The bundled PDF fonts, the download filename helper and the PDF errors moved from the invoice module to `app/core/pdf`, so the invoice and journal PDFs share them without the horse module depending on invoicing. Behaviour is unchanged (the same invoice renders byte for byte the same); the invoice layer's source pin was re-pinned without a new template version, and the architecture boundary test now also holds the shared files to the "no database, no domain code" rules.
 
 ### Fixed
+- Making an invoice PDF released the daily email limit's lock too early, so parallel sends could pass the limit.
+- Invoice, receipt and journal emails are recorded before they are sent. If the request dies while sending, the log says "Unknown: may have been sent" instead of nothing (migration `a1b3c5d7e9f2`).
 - Assigning a currency to earlier orders is now recorded in the history, with who did it and how many orders.
 - Slow data-export downloads can no longer use up the server's request slots: at most 2 exports run at once, and a third is told to try again in a few minutes.
 - The organization's export now holds its own settings (legal name, address, payment details, email texts) in `organization.json`; the copy had no row from the organization itself.

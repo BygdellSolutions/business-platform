@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { EmailInvoicePanel, failureText } from "@/features/invoices/EmailInvoicePanel";
 import type { InvoiceEmailDraft, InvoiceEmailLog } from "@/lib/api/types";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
+const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
 vi.mock("@/components/shell/org-context", () => ({ useOrgId: () => "00000000-0000-4000-8000-0000000000a1" }));
 
 afterEach(() => vi.unstubAllGlobals());
@@ -20,6 +21,19 @@ function answer(status: number, body: unknown) {
 }
 
 describe("EmailInvoicePanel", () => {
+  it("says an email left at sending may have gone out, in the warning tone", () => {
+    render(<EmailInvoicePanel invoiceId="inv1" draft={draft()} canSend emails={[log({ status: "sending" })]} timeZone={null} />);
+    expect(screen.getByText("Unknown: may have been sent")).toHaveClass("tone-warning");
+  });
+
+  it("reads the list again when the send fails, since the email may be on record", async () => {
+    refresh.mockClear();
+    answer(500, {});
+    render(<EmailInvoicePanel invoiceId="inv1" draft={draft()} canSend emails={[]} timeZone={null} />);
+    await userEvent.click(screen.getByTestId("send-invoice-email"));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
   it("fills in the customer's address and sends the invoice with the message", async () => {
     const fetchMock = answer(201, log({ status: "sent" }));
     render(<EmailInvoicePanel invoiceId="inv1" draft={draft()} canSend emails={[]} timeZone={null} />);

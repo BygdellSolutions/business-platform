@@ -11,6 +11,7 @@ import { DecimalField, TextAreaField, TextField } from "@/components/ui/Field";
 import { apiFetch } from "@/lib/api/client";
 import type { InvoiceEmailDraft, InvoiceEmailLog, ReminderDraft } from "@/lib/api/types";
 import { problemsFrom, useMutation } from "@/lib/forms";
+import { TONE } from "@/lib/status";
 import { formatDay } from "@/lib/timestamps";
 
 import { DownloadPdf } from "./DownloadPdf";
@@ -32,7 +33,8 @@ export function failureText(code: string | null): string {
 }
 
 // "queued" is the mail service accepting the email to deliver it; the app never hears the final delivery, so for the person it is simply Sent.
-const STATUS_TEXT: Record<string, string> = { sent: "Sent", queued: "Sent", failed: "Not sent" };
+// "sending" left in the log means the request died before the mail service answered, so nobody knows.
+const STATUS_TEXT: Record<string, string> = { sending: "Unknown: may have been sent", sent: "Sent", queued: "Sent", failed: "Not sent" };
 
 /**
  * Email an ISSUED invoice to the customer: the invoice's own PDF is attached, the email comes from the organization's name and replies go
@@ -94,7 +96,10 @@ export function EmailInvoicePanel({
     event.preventDefault();
     setResult(null);
     const sent = await run(() => apiFetch<InvoiceEmailLog>(orgId, receipt ? `/invoices/receipts/${invoiceId}/email` : `/invoices/${invoiceId}/email`, { method: "POST", body: { to, subject: subject.trim() === "" ? null : subject, note: note.trim() === "" ? null : note, ...(isReminder ? { reminder_due_date: dueDate, reminder_fee: fee.trim() } : {}) } }));
-    if (sent === null) return;
+    if (sent === null) {
+      router.refresh(); // the email can be on record even though the request failed
+      return;
+    }
     setResult(sent);
     if (sent.status !== "failed") setNote(draft.message); // ready for the next one: the pre-made text again
     router.refresh(); // the list below is read again from the server
@@ -170,7 +175,7 @@ export function EmailInvoicePanel({
         <ul className="flex flex-col gap-1 text-sm" data-testid="invoice-emails">
           {emails.map((email) => (
             <li key={email.id} data-testid="invoice-email" className="flex flex-wrap gap-x-3">
-              <span className="font-medium">{email.reminder_due_date ? "Reminder · " : ""}{STATUS_TEXT[email.status] ?? email.status}</span>
+              <span className={email.status === "sending" ? `font-medium tone-text ${TONE.warning}` : "font-medium"}>{email.reminder_due_date ? "Reminder · " : ""}{STATUS_TEXT[email.status] ?? email.status}</span>
               <span>{email.to_email}</span>
               <span className="text-secondary">
                 {formatDay(email.created_at, timeZone)} · {email.sent_by_name ?? "not recorded"}

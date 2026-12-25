@@ -41,6 +41,7 @@ screen. Tones live in `frontend/app/globals.css` (`tone-*`, `badge`, `tint`, `to
 | Invoice | Paid | success |
 | Invoice | Credited, Partly credited | neutral |
 | Invoice | Sent | teal |
+| Email log (invoice, receipt, journal) | Unknown: may have been sent | warning |
 | Invoice | Return open | orange |
 | Invoice | Overdue (due date passed, still owing) | danger |
 | Invoice list, Return column | Overdue (date passed) / Due (today) / Open (later) | danger / warning / orange (the box says which; date is plain text) |

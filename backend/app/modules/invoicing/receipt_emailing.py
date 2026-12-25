@@ -132,13 +132,6 @@ def email_receipt(
             detail=[{"loc": ["body", "to"], "msg": "Enter an email address the receipt can be sent to, like name@example.com.", "type": "value_error"}],
         )
     facts = _facts(db, ctx, transaction_id)
-    sent.lock_allowance(db, ctx.organization_id)  # held until the email row is committed below
-    if sent.emails_since(db, ctx.organization_id, clock.utcnow() - timedelta(days=1)) >= settings.invoice_emails_per_day:
-        raise HTTPException(
-            status.HTTP_429_TOO_MANY_REQUESTS,
-            detail={"code": "rate_limited", "message": "This organization has sent as many emails as are allowed in a day. Try again tomorrow."},
-            headers={"Retry-After": "3600"},
-        )
     content, filename = receipts.receipt_pdf(db, ctx, transaction_id)  # the receipt as a download makes it
     if len(content) > MAX_ATTACHMENT_BYTES:
         raise HTTPException(
@@ -149,17 +142,22 @@ def email_receipt(
     sender = f"{sender_local_part(facts.name)}@{settings.invoice_email_domain}"
     reply_to = facts.organization.email if facts.organization.email and mail.looks_like_address(facts.organization.email) else ctx.user.email
 
-    outcome = mail.send(
-        mail.EmailMessage(
-            to=[payload.to],
-            subject=subject,
-            text=text,
-            reply_to=reply_to,
-            from_address=sender,
-            from_name=facts.name or None,
-            attachments=[mail.Attachment(filename=filename, content=content, type="application/pdf")],
-        )
+    message = mail.EmailMessage(
+        to=[payload.to],
+        subject=subject,
+        text=text,
+        reply_to=reply_to,
+        from_address=sender,
+        from_name=facts.name or None,
+        attachments=[mail.Attachment(filename=filename, content=content, type="application/pdf")],
     )
+    sent.lock_allowance(db, ctx.organization_id)  # held until the email row is committed below
+    if sent.emails_since(db, ctx.organization_id, clock.utcnow() - timedelta(days=1)) >= settings.invoice_emails_per_day:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={"code": "rate_limited", "message": "This organization has sent as many emails as are allowed in a day. Try again tomorrow."},
+            headers={"Retry-After": "3600"},
+        )
     row = create_scoped(
         db,
         ctx,
@@ -171,10 +169,13 @@ def email_receipt(
         subject=subject[:200],
         note=payload.note or None,
         pdf_sha256=hashlib.sha256(content).hexdigest(),
-        status=(outcome.code if outcome.ok else "failed"),
-        error=None if outcome.ok else outcome.code,
+        status="sending",
     )
     audit.stamp(row, ctx, created=True)
+    db.commit()  # on record before it leaves: if this request dies while sending, the person can see it may have gone out
+    outcome = mail.send(message)
+    row.status = outcome.code if outcome.ok else "failed"
+    row.error = None if outcome.ok else outcome.code
     audit.record(
         db,
         ctx,

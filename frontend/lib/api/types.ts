@@ -2026,9 +2026,9 @@ export interface InvoiceEmailLog {
 
   note: string | null;
 
-  /** sent: delivered; queued: the mail service will deliver it; failed: it did not go (see error). */
+  /** sent: delivered; queued: the mail service will deliver it; failed: it did not go (see error); sending: the request died before the service answered. */
 
-  status: "sent" | "queued" | "failed";
+  status: "sending" | "sent" | "queued" | "failed";
 
   error: string | null;
 
@@ -2208,7 +2208,7 @@ export interface JournalEmailLog {
   to_email: string;
   subject: string;
   note: string | null;
-  status: "sent" | "queued" | "failed";
+  status: "sending" | "sent" | "queued" | "failed";
   error: string | null;
   created_at: string;
   sent_by_name: string | null;
